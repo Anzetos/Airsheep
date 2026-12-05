@@ -2,10 +2,10 @@ package com.airsheep.worldgen;
 
 enum IslandBand {
     GROUND("ground", -1664, -1000, 0x647279),
-    LOW("low", -788, -683, 0x70ad69),
-    MIDDLE("middle", -614, -125, 0x50ad9c),
-    HIGH("high", 386, 986, 0x789dd0),
-    EXTREME("extreme", 1586, 2032, 0xb6a5d2);
+    LOW("low", -768, -420, 0x70ad69),
+    MIDDLE("middle", -48, 320, 0x50ad9c),
+    HIGH("high", 672, 1048, 0x789dd0),
+    EXTREME("extreme", 1440, 2032, 0xb6a5d2);
 
     private static final IslandBand[] BANDS = values();
     private static final IslandBand[] SPAWN_ORDER = {MIDDLE, LOW, HIGH, EXTREME};

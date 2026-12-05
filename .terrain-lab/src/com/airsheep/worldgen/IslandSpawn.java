@@ -17,6 +17,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.structure.StructureType;
+import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
+import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
@@ -27,6 +30,10 @@ import net.minecraft.network.chat.Component;
 
 @Mod("island_test")
 public final class IslandSpawn {
+    private static final DeferredRegister<StructureType<?>> STRUCTURES =
+        DeferredRegister.create(Registries.STRUCTURE_TYPE, "island_test");
+    static final DeferredHolder<StructureType<?>, StructureType<StationVillage>> STATION_VILLAGE =
+        STRUCTURES.register("station_village", () -> () -> StationVillage.CODEC);
     private static final ResourceKey<DimensionType> ISLAND_DIMENSION = ResourceKey.create(
         Registries.DIMENSION_TYPE, ResourceLocation.fromNamespaceAndPath("island_test", "tall_overworld")
     );
@@ -39,7 +46,16 @@ public final class IslandSpawn {
         features.register("island_shell", () -> new IslandShellFeature());
         features.register("island_lake", () -> new IslandLakeFeature());
         features.register(modBus);
+        STRUCTURES.register(modBus);
+        var pieceTypes = DeferredRegister.create(Registries.STRUCTURE_PIECE, "island_test");
+        StationLot.TYPE = pieceTypes.register("station_lot", () -> (StructurePieceType.ContextlessType) StationLot::new);
+        pieceTypes.register(modBus);
+        var densityTypes = DeferredRegister.create(Registries.DENSITY_FUNCTION_TYPE, "island_test");
+        densityTypes.register("island_cells", IslandCells.CODEC::codec);
+        densityTypes.register(modBus);
+        modBus.addListener(IslandMapNetwork::register);
         NeoForge.EVENT_BUS.addListener(IslandSpawn::chooseSpawn);
+        NeoForge.EVENT_BUS.addListener(StationIndex::onChunk);
         NeoForge.EVENT_BUS.addListener(IslandSpawn::registerMapCommand);
     }
 
@@ -139,10 +155,14 @@ public final class IslandSpawn {
             .then(Commands.argument("target", BlockPosArgument.blockPos()).executes(context -> {
                 var player = context.getSource().getPlayerOrException();
                 ServerLevel level = player.serverLevel();
-                BlockPos target = BlockPosArgument.getLoadedBlockPos(context, "target");
-                if (!isIslandWorld(level)) {
+                BlockPos target = BlockPosArgument.getBlockPos(context, "target");
+                if (!isIslandWorld(level) || !level.getWorldBorder().isWithinBounds(target)
+                    || Math.abs((long) target.getX() - player.getBlockX()) > 16384
+                    || Math.abs((long) target.getZ() - player.getBlockZ()) > 16384) {
+                    player.sendSystemMessage(Component.translatable("message.island_test.no_safe_landing"));
                     return 0;
                 }
+                level.getChunk(target.getX() >> 4, target.getZ() >> 4);
                 IslandBand band = IslandBand.at(target.getY());
                 for (int radius = 0; radius <= 4; radius++) {
                     for (int dz = -radius; dz <= radius; dz++) {

@@ -11,7 +11,7 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / ".terrain-lab"
-VERSION = "0.9.0"
+VERSION = "0.14.0"
 GENERATORS = ("prepare_world.py", "prepare_biomes.py", "prepare_plateau_islands.py")
 
 

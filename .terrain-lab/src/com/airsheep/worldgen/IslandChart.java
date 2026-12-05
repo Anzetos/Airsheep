@@ -8,17 +8,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiPredicate;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 
 final class IslandChart {
-    static final int STEP = 8;
     private static final int LARGE_AREA = 4096;
     private static final int CLUSTER_GAP = 48;
 
     enum Kind {
-        LARGE, GROUP, SINGLE
+        LARGE, GROUP, SINGLE, STATION
     }
 
     record Sample(BlockPos position, IslandBand band, boolean dry) {}
@@ -27,8 +27,8 @@ final class IslandChart {
 
     private record Part(List<Sample> cells, IslandBand band, boolean partial,
                         int west, int east, int north, int south) {
-        boolean isLarge() {
-            return cells.size() * STEP * STEP >= LARGE_AREA;
+        boolean isLarge(int step) {
+            return cells.size() * step * step >= LARGE_AREA;
         }
 
         boolean near(Part other) {
@@ -38,7 +38,12 @@ final class IslandChart {
         }
     }
 
-    static List<Node> nodes(List<Sample> samples, Set<Long> loadedChunks) {
+    @FunctionalInterface
+    interface Coverage {
+        boolean contains(int x, int z);
+    }
+
+    static List<Node> nodes(List<Sample> samples, int step, Coverage coverage, BiPredicate<Sample, Sample> joins) {
         Map<Long, Sample> remaining = new LinkedHashMap<>();
         for (Sample sample : samples) {
             remaining.put(key(sample.position), sample);
@@ -46,8 +51,8 @@ final class IslandChart {
         List<Part> small = new ArrayList<>();
         List<Node> result = new ArrayList<>();
         while (!remaining.isEmpty()) {
-            Part part = island(remaining, loadedChunks);
-            if (part.isLarge()) {
+            Part part = island(remaining, step, coverage, joins);
+            if (part.isLarge(step)) {
                 result.add(node(List.of(part), Kind.LARGE));
             } else {
                 small.add(part);
@@ -74,7 +79,8 @@ final class IslandChart {
         return result;
     }
 
-    private static Part island(Map<Long, Sample> remaining, Set<Long> loadedChunks) {
+    private static Part island(Map<Long, Sample> remaining, int step, Coverage coverage,
+                               BiPredicate<Sample, Sample> joins) {
         Sample first = remaining.values().iterator().next();
         remaining.remove(key(first.position));
         List<Sample> cells = new ArrayList<>();
@@ -94,14 +100,17 @@ final class IslandChart {
             east = Math.max(east, x);
             north = Math.min(north, z);
             south = Math.max(south, z);
-            for (int dz = -STEP; dz <= STEP; dz += STEP) {
-                for (int dx = -STEP; dx <= STEP; dx += STEP) {
+            for (int dz = -step; dz <= step; dz += step) {
+                for (int dx = -step; dx <= step; dx += step) {
+                    if ((dx == 0) == (dz == 0)) {
+                        continue;
+                    }
                     int nx = x + dx;
                     int nz = z + dz;
-                    partial |= !loadedChunks.contains(ChunkPos.asLong(nx >> 4, nz >> 4));
+                    partial |= !coverage.contains(nx, nz);
                     long neighborKey = ChunkPos.asLong(nx, nz);
                     Sample neighbor = remaining.get(neighborKey);
-                    if (neighbor != null && neighbor.band == first.band) {
+                    if (neighbor != null && neighbor.band == first.band && joins.test(current, neighbor)) {
                         pending.add(remaining.remove(neighborKey));
                     }
                 }

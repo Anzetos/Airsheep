@@ -12,6 +12,10 @@ import org.lwjgl.glfw.GLFW;
 
 @EventBusSubscriber(modid = "island_test", value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
 final class IslandMapClient {
+    static void receive(IslandMapNetwork.Reply reply) {
+        IslandChartCache.receive(reply);
+    }
+
     static final KeyMapping OPEN = new KeyMapping("key.island_test.map", InputConstants.Type.KEYSYM,
         GLFW.GLFW_KEY_M, "key.categories.island_test");
 
