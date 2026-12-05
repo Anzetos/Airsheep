@@ -59,7 +59,7 @@ final class IslandClimbGraph {
     static IslandClimbGraph build(List<IslandChart.Node> nodes) {
         Map<Region, IslandChart.Node> anchors = new LinkedHashMap<>();
         for (var node : nodes) {
-            if (node.kind() == IslandChart.Kind.STATION || node.kind() == IslandChart.Kind.SINGLE) {
+            if (node.kind().isStation() || node.kind() == IslandChart.Kind.SINGLE) {
                 continue;
             }
             Region region = Region.of(node);
@@ -72,9 +72,22 @@ final class IslandClimbGraph {
                 reachable.add(upper);
                 continue;
             }
-            var nearby = anchors.values().stream()
-                .filter(lower -> lower.band().ordinal() + 1 == upper.band().ordinal()
-                    && horizontalSquared(lower, upper) <= MAX_DISTANCE_SQUARED)
+            BlockPos pos = upper.position();
+            var lowerBand = IslandBand.values()[upper.band().ordinal() - 1];
+            int minX = Math.floorDiv(pos.getX() - MAX_HORIZONTAL, ANCHOR_SPACING);
+            int maxX = Math.floorDiv(pos.getX() + MAX_HORIZONTAL, ANCHOR_SPACING);
+            int minZ = Math.floorDiv(pos.getZ() - MAX_HORIZONTAL, ANCHOR_SPACING);
+            int maxZ = Math.floorDiv(pos.getZ() + MAX_HORIZONTAL, ANCHOR_SPACING);
+            var candidates = new ArrayList<IslandChart.Node>();
+            for (int z = minZ; z <= maxZ; z++) {
+                for (int x = minX; x <= maxX; x++) {
+                    var lower = anchors.get(new Region(lowerBand, x, z));
+                    if (lower != null && horizontalSquared(lower, upper) <= MAX_DISTANCE_SQUARED) {
+                        candidates.add(lower);
+                    }
+                }
+            }
+            var nearby = candidates.stream()
                 .sorted(Comparator.<IslandChart.Node, Boolean>comparing(lower -> !reachable.contains(lower))
                     .thenComparingLong(lower -> horizontalSquared(lower, upper)))
                 .limit(2).toList();

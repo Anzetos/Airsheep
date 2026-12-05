@@ -13,7 +13,7 @@ parser.add_argument("--version", default="0.1.0")
 parser.add_argument("--classes", type=Path)
 args = parser.parse_args()
 PACK = args.pack
-PRESET = PACK / "data" / "island_test" / "worldgen" / "world_preset" / "terrain.json"
+PRESET = PACK / "data" / "island_test" / "worldgen" / "world_preset" / "natural_islands.json"
 MOD = args.output
 
 metadata = """modLoader="lowcodefml"

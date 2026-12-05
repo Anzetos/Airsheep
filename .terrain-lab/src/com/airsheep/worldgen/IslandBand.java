@@ -7,6 +7,7 @@ enum IslandBand {
     HIGH("high", 672, 1048, 0x789dd0),
     EXTREME("extreme", 1440, 2032, 0xb6a5d2);
 
+    static final int MAX_SURFACE_OFFSET = 176;
     private static final IslandBand[] BANDS = values();
     private static final IslandBand[] SPAWN_ORDER = {MIDDLE, LOW, HIGH, EXTREME};
     final String key;
@@ -32,6 +33,10 @@ enum IslandBand {
 
     static IslandBand[] spawnOrder() {
         return SPAWN_ORDER;
+    }
+
+    int terrainSampleY() {
+        return center - 32;
     }
 
     int center() {

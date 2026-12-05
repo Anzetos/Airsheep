@@ -2,9 +2,12 @@ package com.airsheep.worldgen;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Semaphore;
 
@@ -23,13 +26,16 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 final class IslandMapNetwork {
     private static final int[] WIDTHS = {2048, 4096, 8192, 8192, 16384};
     static final int DEBUG_RANGE = 3;
-    private static final int DEBUG_PADDING = 3072;
-    private static final int[] STEPS = {16, 24, 40};
-    private static final int MAX_NODES = 32768;
-    private static final int MAX_CENTER_DISTANCE = 16384;
-    private static final Semaphore JOBS = new Semaphore(2);
-    // Accessed only on the server thread.
-    private static final Set<UUID> ACTIVE = new HashSet<>();
+    private static final int MAX_NODES = 4096;
+    private static final int SEARCH_DISTANCE = IslandMapTile.MAX_PAN + 8192 + IslandMapTile.ROUTE_MARGIN + IslandMapTile.SIZE;
+    private static final Semaphore TERRAIN_JOBS = new Semaphore(2);
+    private static final Semaphore STATION_JOBS = new Semaphore(2);
+    private static final Set<Work> ACTIVE = ConcurrentHashMap.newKeySet();
+
+    enum Part { TERRAIN, STATIONS, KNOWN }
+    enum Result { READY, BUSY, FAILED }
+
+    private record Work(ServerPlayer player, Part part) {}
 
     private IslandMapNetwork() {}
 
@@ -47,7 +53,7 @@ final class IslandMapNetwork {
     }
 
     static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("3");
+        var registrar = event.registrar("5");
         registrar.playToServer(Request.TYPE, Request.CODEC, (request, context) -> {
             if (context.player() instanceof ServerPlayer player) {
                 context.enqueueWork(() -> prepare(player, request));
@@ -60,87 +66,75 @@ final class IslandMapNetwork {
     private static void prepare(ServerPlayer player, Request request) {
         var level = player.serverLevel();
         var server = level.getServer();
-        UUID id = player.getUUID();
+        var tile = request.tile;
+        long centerX = tile.centerX();
+        long centerZ = tile.centerZ();
         if (!IslandSpawn.isIslandWorld(level)
-            || request.range < 0 || request.range >= WIDTHS.length
-            || (debug(request.range) && !server.isSingleplayer() && !player.hasPermissions(2))
-            || Math.abs((long) request.x - player.getBlockX()) > MAX_CENTER_DISTANCE
-            || Math.abs((long) request.z - player.getBlockZ()) > MAX_CENTER_DISTANCE) {
-            PacketDistributor.sendToPlayer(player, new Reply(request.id, false, List.of()));
+            || (request.part == Part.STATIONS && !server.isSingleplayer() && !player.hasPermissions(2))
+            || Math.abs(centerX - player.getBlockX()) > SEARCH_DISTANCE
+            || Math.abs(centerZ - player.getBlockZ()) > SEARCH_DISTANCE) {
+            PacketDistributor.sendToPlayer(player, new Reply(request.id, Result.FAILED, List.of()));
             return;
         }
-        if (!request.terrain) {
-            var stations = StationIndex.inRegion(level, request.x, request.z, width(request.range));
-            PacketDistributor.sendToPlayer(player, new Reply(request.id, stations.size() <= MAX_NODES,
-                stations.size() <= MAX_NODES ? stations : List.of()));
+        int x = (int) centerX;
+        int z = (int) centerZ;
+        if (request.part == Part.KNOWN) {
+            PacketDistributor.sendToPlayer(player, new Reply(request.id, Result.READY, StationIndex.inTile(level, tile)));
             return;
         }
-        if (ACTIVE.contains(id) || !JOBS.tryAcquire()) {
-            PacketDistributor.sendToPlayer(player, new Reply(request.id, false, List.of()));
-            return;
-        }
-        ACTIVE.add(id);
-        DensityFunction density = level.getChunkSource().randomState().router().finalDensity();
-        // Sample the immutable seed noise off the server thread. This does not ask for chunks.
-        CompletableFuture.supplyAsync(() -> sample(density, request.x, request.z, request.range), Util.backgroundExecutor())
-            .whenComplete((nodes, error) -> {
-                JOBS.release();
-                server.execute(() -> {
-                    ACTIVE.remove(id);
-                    if (error != null) {
-                        LogUtils.getLogger().warn("Could not sample Airsheep regional chart", error);
-                    }
-                    if (player.connection != null && player.connection.isAcceptingMessages()
-                        && player.serverLevel() == level) {
-                        List<IslandChart.Node> result = new ArrayList<>();
-                        if (error == null) {
-                            result.addAll(StationIndex.inRegion(level, request.x, request.z, width(request.range)));
-                            result.addAll(nodes);
-                        }
-                        boolean complete = error == null && result.size() <= MAX_NODES;
-                        PacketDistributor.sendToPlayer(player, new Reply(request.id, complete,
-                            complete ? List.copyOf(result) : List.of()));
-                    }
-                });
-            });
-    }
 
-    static List<IslandChart.Node> sample(DensityFunction density, int x, int z, int range) {
-        if (debug(range)) {
-            return debugSample(density, x, z, width(range));
+        var work = new Work(player, request.part);
+        Semaphore jobs = request.part == Part.TERRAIN ? TERRAIN_JOBS : STATION_JOBS;
+        if (!ACTIVE.add(work)) {
+            PacketDistributor.sendToPlayer(player, new Reply(request.id, Result.BUSY, List.of()));
+            return;
         }
-        int span = WIDTHS[range];
-        int step = STEPS[range];
-        int left = x - span / 2;
-        int north = z - span / 2;
-        int right = left + span;
-        int south = north + span;
-        List<IslandChart.Sample> samples = new ArrayList<>();
-        IslandBand[] bands = IslandBand.spawnOrder();
-        for (int wz = Math.ceilDiv(north, step) * step; wz < south; wz += step) {
-            for (int wx = Math.ceilDiv(left, step) * step; wx < right; wx += step) {
-                for (IslandBand band : bands) {
-                    int base = scanY(band);
-                    if (!solid(density, wx, base, wz)) {
-                        continue;
-                    }
-                    samples.add(new IslandChart.Sample(new BlockPos(wx, base, wz), band, true));
-                    break; // Island bands use disjoint horizontal ownership.
-                }
+        if (!jobs.tryAcquire()) {
+            ACTIVE.remove(work);
+            PacketDistributor.sendToPlayer(player, new Reply(request.id, Result.BUSY, List.of()));
+            return;
+        }
+        var exterior = level.getChunkSource().randomState().router().initialDensityWithoutJaggedness();
+        var indexed = request.part == Part.STATIONS ? StationIndex.aroundTile(level, tile) : Map.<Long, BlockPos>of();
+        CompletableFuture.supplyAsync(() -> {
+            if (request.part == Part.TERRAIN) {
+                return sampleTile(exterior, tile);
             }
-        }
-        List<IslandChart.Node> nodes = IslandChart.nodes(samples, step,
-            (wx, wz) -> wx >= left && wx < right && wz >= north && wz < south,
-            (first, second) -> {
-                int mx = (first.position().getX() + second.position().getX()) >> 1;
-                int mz = (first.position().getZ() + second.position().getZ()) >> 1;
-                return solid(density, mx, scanY(first.band()), mz);
+            try {
+                return StationAtlas.stations(level, indexed, x, z, IslandMapTile.SIZE).stream()
+                    .filter(node -> tile.contains(node.position())).toList();
+            } catch (IOException error) {
+                throw new UncheckedIOException(error);
+            }
+        }, Util.backgroundExecutor()).whenComplete((nodes, error) -> {
+            ACTIVE.remove(work);
+            jobs.release();
+            server.execute(() -> {
+                if (error != null) {
+                    LogUtils.getLogger().warn("Could not sample Airsheep chart tile {}", tile, error);
+                }
+                if (player.connection == null || !player.connection.isAcceptingMessages() || player.serverLevel() != level) {
+                    return;
+                }
+                var result = new ArrayList<IslandChart.Node>();
+                if (error == null) {
+                    var current = StationIndex.inTile(level, tile);
+                    Set<Long> observed = new HashSet<>();
+                    for (var station : current) {
+                        observed.add(station.stationChunk());
+                    }
+                    result.addAll(current);
+                    nodes.stream().filter(node -> !node.kind().isStation() || !observed.contains(node.stationChunk()))
+                        .forEach(result::add);
+                }
+                boolean success = error == null && result.size() <= MAX_NODES;
+                PacketDistributor.sendToPlayer(player, new Reply(request.id, success ? Result.READY : Result.FAILED,
+                    success ? List.copyOf(result) : List.of()));
             });
-        // A regional node only needs the altitude of its representative column.
-        return nodes.stream().map(node -> withSurface(density, node)).toList();
+        });
     }
 
-    private static List<IslandChart.Node> debugSample(DensityFunction density, int x, int z, int width) {
+    static List<IslandChart.Node> sampleTile(DensityFunction density, IslandMapTile tile) {
         IslandCells[] cells = new IslandCells[1];
         density.mapAll(function -> {
             if (function instanceof IslandCells layout) {
@@ -151,7 +145,9 @@ final class IslandMapNetwork {
         if (cells[0] == null) {
             throw new IllegalStateException("Airsheep island cells are missing from the density router");
         }
-        int radius = width / 2 + DEBUG_PADDING;
+        int x = (int) tile.centerX();
+        int z = (int) tile.centerZ();
+        int radius = IslandMapTile.SIZE / 2;
         int west = Math.floorDiv(x - radius, IslandCells.CELL) - 1;
         int east = Math.floorDiv(x + radius, IslandCells.CELL) + 1;
         int north = Math.floorDiv(z - radius, IslandCells.CELL) - 1;
@@ -169,7 +165,7 @@ final class IslandMapNetwork {
                     continue;
                 }
                 BlockPos pos = anchors.getFirst();
-                if (Math.abs(pos.getX() - x) > radius || Math.abs(pos.getZ() - z) > radius) {
+                if (!tile.contains(pos)) {
                     continue;
                 }
                 var kind = cell.large() ? IslandChart.Kind.LARGE
@@ -181,7 +177,6 @@ final class IslandMapNetwork {
     }
 
     private static BlockPos terrainAnchor(DensityFunction density, IslandBand band, IslandCells.Center center) {
-        int y = scanY(band);
         for (int radius = 0; radius <= 32; radius += 8) {
             for (int dz = -radius; dz <= radius; dz += 8) {
                 for (int dx = -radius; dx <= radius; dx += 8) {
@@ -190,7 +185,8 @@ final class IslandMapNetwork {
                     }
                     int x = center.x() + dx;
                     int z = center.z() + dz;
-                    if (solid(density, x, y, z)) {
+                    int y = occupiedY(density, band, x, z);
+                    if (y != Integer.MIN_VALUE) {
                         return new BlockPos(x, y, z);
                     }
                 }
@@ -199,14 +195,21 @@ final class IslandMapNetwork {
         return null;
     }
 
-    private static int scanY(IslandBand band) {
-        return band.center() - 3;
+    private static int occupiedY(DensityFunction density, IslandBand band, int x, int z) {
+        // Native relief can put the surface below the band's nominal altitude,
+        // while some small islands exist only near the top of their taper.
+        for (int y = band.center() - 4; y >= band.terrainSampleY(); y -= 7) {
+            if (solid(density, x, y, z)) {
+                return y;
+            }
+        }
+        return Integer.MIN_VALUE;
     }
 
     private static IslandChart.Node withSurface(DensityFunction density, IslandChart.Node node) {
         BlockPos pos = node.position();
         int low = pos.getY();
-        int high = node.band().center() + 101;
+        int high = node.band().center() + IslandBand.MAX_SURFACE_OFFSET + 1;
         while (high - low > 1) {
             int mid = (low + high) >> 1;
             if (solid(density, pos.getX(), mid, pos.getZ())) {
@@ -215,7 +218,7 @@ final class IslandMapNetwork {
                 high = mid;
             }
         }
-        return new IslandChart.Node(pos.atY(Math.min(high, node.band().center() + 100)),
+        return new IslandChart.Node(pos.atY(Math.min(high, node.band().center() + IslandBand.MAX_SURFACE_OFFSET)),
             node.band(), node.kind(), node.members(), node.partial());
     }
 
@@ -223,16 +226,15 @@ final class IslandMapNetwork {
         return density.compute(new DensityFunction.SinglePointContext(x, y, z)) > 0;
     }
 
-    record Request(int id, int x, int z, int range, boolean terrain) implements CustomPacketPayload {
+    record Request(int id, IslandMapTile tile, Part part) implements CustomPacketPayload {
         static final Type<Request> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("island_test", "chart_request"));
         static final StreamCodec<RegistryFriendlyByteBuf, Request> CODEC = StreamCodec.of(
             (buf, message) -> {
                 buf.writeVarInt(message.id);
-                buf.writeInt(message.x);
-                buf.writeInt(message.z);
-                buf.writeByte(message.range);
-                buf.writeBoolean(message.terrain);
-            }, buf -> new Request(buf.readVarInt(), buf.readInt(), buf.readInt(), buf.readUnsignedByte(), buf.readBoolean()));
+                buf.writeInt(message.tile.x());
+                buf.writeInt(message.tile.z());
+                buf.writeEnum(message.part);
+            }, buf -> new Request(buf.readVarInt(), new IslandMapTile(buf.readInt(), buf.readInt()), buf.readEnum(Part.class)));
 
         @Override
         public Type<Request> type() {
@@ -240,12 +242,12 @@ final class IslandMapNetwork {
         }
     }
 
-    record Reply(int id, boolean available, List<IslandChart.Node> nodes) implements CustomPacketPayload {
+    record Reply(int id, Result result, List<IslandChart.Node> nodes) implements CustomPacketPayload {
         static final Type<Reply> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("island_test", "chart_reply"));
         static final StreamCodec<RegistryFriendlyByteBuf, Reply> CODEC = StreamCodec.of(
             (buf, message) -> {
                 buf.writeVarInt(message.id);
-                buf.writeBoolean(message.available);
+                buf.writeEnum(message.result);
                 buf.writeVarInt(message.nodes.size());
                 for (var node : message.nodes) {
                     buf.writeBlockPos(node.position());
@@ -253,20 +255,27 @@ final class IslandMapNetwork {
                     buf.writeEnum(node.kind());
                     buf.writeVarInt(node.members());
                     buf.writeBoolean(node.partial());
+                    if (node.kind().isStation()) {
+                        buf.writeLong(node.stationChunk());
+                    }
                 }
             }, buf -> {
                 int id = buf.readVarInt();
-                boolean available = buf.readBoolean();
+                Result result = buf.readEnum(Result.class);
                 int size = buf.readVarInt();
                 if (size < 0 || size > MAX_NODES) {
                     throw new IllegalArgumentException("Invalid island chart size");
                 }
                 List<IslandChart.Node> nodes = new ArrayList<>(size);
                 for (int i = 0; i < size; i++) {
-                    nodes.add(new IslandChart.Node(buf.readBlockPos(), buf.readEnum(IslandBand.class),
-                        buf.readEnum(IslandChart.Kind.class), buf.readVarInt(), buf.readBoolean()));
+                    BlockPos pos = buf.readBlockPos();
+                    IslandBand band = buf.readEnum(IslandBand.class);
+                    IslandChart.Kind kind = buf.readEnum(IslandChart.Kind.class);
+                    int members = buf.readVarInt();
+                    boolean partial = buf.readBoolean();
+                    nodes.add(new IslandChart.Node(pos, band, kind, members, partial, kind.isStation() ? buf.readLong() : 0));
                 }
-                return new Reply(id, available, List.copyOf(nodes));
+                return new Reply(id, result, List.copyOf(nodes));
             });
 
         @Override

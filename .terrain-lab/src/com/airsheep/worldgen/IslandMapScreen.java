@@ -2,6 +2,7 @@ package com.airsheep.worldgen;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 
@@ -34,18 +35,26 @@ final class IslandMapScreen extends Screen {
     private IslandChart.Node target;
     private float yaw = .62f;
     private float pitch = .6f;
-    private float panX;
     private float panY;
     private float zoom = 1;
     private int range = 2;
     private int playRange = 2;
-    private int debugRange = IslandMapNetwork.DEBUG_RANGE + 1;
+    private int debugRange = IslandMapNetwork.DEBUG_RANGE;
     private boolean showLegs = true;
+    private boolean stationsOnly;
     private IslandClimbGraph graph = IslandClimbGraph.EMPTY;
     private IslandClimbGraph.Leg selectedLeg;
-    private IslandChartCache.Region region;
-    private int pendingTicks;
-    private boolean available;
+    private IslandMapTile.Window displayWindow;
+    private IslandMapTile.Window terrainWindow;
+    private List<IslandMapTile> displayTiles = List.of();
+    private List<IslandMapTile> terrainTiles = List.of();
+    private List<IslandMapTile> displayPriority = List.of();
+    private List<IslandMapTile> terrainPriority = List.of();
+    private List<IslandChart.Node> routeTerrain = List.of();
+    private BlockPos priorityCenter;
+    private int seenRevision = -1;
+    private int loadedTerrain;
+    private int loadedStations;
     private int bandIndex;
     private boolean dragged;
 
@@ -64,31 +73,96 @@ final class IslandMapScreen extends Screen {
         if (minecraft == null || minecraft.player == null || minecraft.getConnection() == null) {
             return;
         }
-        panX = panY = 0;
-        open(IslandChartCache.Region.around(minecraft.player.blockPosition(), range));
-    }
-
-    private void open(IslandChartCache.Region next) {
-        region = next;
-        center = new BlockPos(next.x(), 0, next.z());
+        center = minecraft.player.blockPosition().atY(0);
+        panY = 0;
         target = null;
         selectedLeg = null;
-        var cached = IslandChartCache.cached(next);
-        available = cached != null;
-        updateNodes(cached == null ? List.of() : cached);
-        pendingTicks = available ? 0 : 400;
-        IslandChartCache.request(next, !available);
+        updateTiles();
     }
 
-    void receive(IslandChartCache.Region replyRegion, boolean success, List<IslandChart.Node> data) {
-        if (!replyRegion.equals(region)) {
+    private int viewportRadius() {
+        return IslandMapNetwork.width(range) / 2;
+    }
+
+    private void moveCenter(int x, int z) {
+        BlockPos player = minecraft.player.blockPosition();
+        int limit = IslandMapTile.MAX_PAN;
+        center = new BlockPos(Math.clamp(x, player.getX() - limit, player.getX() + limit), 0,
+            Math.clamp(z, player.getZ() - limit, player.getZ() + limit));
+        if (target != null && !inRegion(target)) {
+            target = null;
+        }
+        if (selectedLeg != null && !visibleLeg(selectedLeg)) {
+            selectedLeg = null;
+        }
+    }
+
+    private void pan(double dx, double dy) {
+        if (center == null || minecraft.player == null) {
             return;
         }
-        pendingTicks = 0;
-        if (success && data != null) {
-            updateNodes(data);
-            available = true;
+        Projection p = projection();
+        double across = dx / p.scale;
+        double depth = 0;
+        if (Math.abs(p.tilt) >= .15) {
+            depth = dy / (p.scale * p.tilt);
+        } else {
+            panY = Math.clamp(panY + (float) dy, -height / 3f, height / 3f);
         }
+        moveCenter((int) Math.round(center.getX() - (p.cos * across + p.sin * depth)),
+            (int) Math.round(center.getZ() - (-p.sin * across + p.cos * depth)));
+    }
+
+    private void updateTiles() {
+        if (center == null) {
+            return;
+        }
+        var display = IslandMapTile.Window.around(center, viewportRadius());
+        var terrain = debug() ? IslandMapTile.Window.around(center, viewportRadius() + IslandMapTile.ROUTE_MARGIN) : display;
+        boolean changed = !display.equals(displayWindow) || !terrain.equals(terrainWindow);
+        if (changed) {
+            displayWindow = display;
+            terrainWindow = terrain;
+            displayTiles = display.tiles();
+            terrainTiles = debug() ? terrain.tiles() : displayTiles;
+        }
+        if (changed || !center.equals(priorityCenter)) {
+            priorityCenter = center;
+            var byDistance = Comparator.comparingLong((IslandMapTile tile) -> tile.distanceSquared(center));
+            displayPriority = displayTiles.stream().sorted(byDistance).toList();
+            if (debug()) {
+                var displayed = new HashSet<>(displayTiles);
+                var prioritized = new ArrayList<>(displayPriority);
+                terrainTiles.stream().filter(tile -> !displayed.contains(tile)).sorted(byDistance).forEach(prioritized::add);
+                terrainPriority = prioritized;
+            } else {
+                terrainPriority = displayPriority;
+            }
+        }
+        int revision = IslandChartCache.revision();
+        if (changed || revision != seenRevision) {
+            seenRevision = revision;
+            var view = IslandChartCache.view(displayTiles, terrainTiles, debug());
+            loadedTerrain = view.terrainReady();
+            loadedStations = view.stationReady();
+            var combined = new ArrayList<>(view.terrain());
+            combined.addAll(view.stations());
+            nodes = combined;
+            var nextRouteTerrain = debug() ? view.terrain() : List.<IslandChart.Node>of();
+            if (!routeTerrain.equals(nextRouteTerrain)) {
+                routeTerrain = nextRouteTerrain;
+                graph = debug() ? IslandClimbGraph.build(routeTerrain) : IslandClimbGraph.EMPTY;
+                if (selectedLeg != null && !graph.legs.contains(selectedLeg)) {
+                    selectedLeg = null;
+                }
+            }
+            if (target != null && target.kind().isStation()) {
+                long stationChunk = target.stationChunk();
+                target = view.stations().stream().filter(node -> node.stationChunk() == stationChunk)
+                    .findFirst().filter(this::inRegion).orElse(null);
+            }
+        }
+        IslandChartCache.request(terrainPriority, displayPriority, debug());
     }
 
     private boolean debug() {
@@ -100,15 +174,12 @@ final class IslandMapScreen extends Screen {
             && (minecraft.getSingleplayerServer() != null || minecraft.player.hasPermissions(2));
     }
 
-    private void updateNodes(List<IslandChart.Node> data) {
-        nodes = data;
-        graph = debug() ? IslandClimbGraph.build(data) : IslandClimbGraph.EMPTY;
-    }
-
     @Override
     public void tick() {
-        if (pendingTicks > 0 && --pendingTicks == 0) {
-            available = false;
+        if (center == null) {
+            refresh();
+        } else {
+            updateTiles();
         }
     }
 
@@ -126,6 +197,12 @@ final class IslandMapScreen extends Screen {
         var bandText = bandIndex == 0 ? Component.translatable("screen.island_test.all") : bandLabel(BANDS[bandIndex - 1]);
         graphics.drawString(font, Component.translatable("screen.island_test.region", bandText,
             IslandMapNetwork.width(range)), 12, 34, 0xff9bd9cb);
+        if (loadedTerrain < displayTiles.size() || debug() && loadedStations < displayTiles.size()) {
+            Component progress = debug() ? Component.translatable("screen.island_test.debug_tiles_progress",
+                loadedTerrain, displayTiles.size(), loadedStations, displayTiles.size())
+                : Component.translatable("screen.island_test.tiles_progress", loadedTerrain, displayTiles.size());
+            graphics.drawString(font, progress, width - 12 - font.width(progress), 34, 0xff9bd9cb);
+        }
         graphics.fill(9, MAP_TOP, width - 9, height - MAP_BOTTOM, 0xff182832);
 
         Projection p = projection();
@@ -138,16 +215,18 @@ final class IslandMapScreen extends Screen {
         visible.clear();
         for (IslandChart.Node node : nodes) {
             if (inRegion(node) && (bandIndex == 0 || node.band() == BANDS[bandIndex - 1])) {
-                visible.add(node);
+                if (!debug() || !stationsOnly || node.kind().isStation()) {
+                    visible.add(node);
+                }
             }
         }
         int stations = (int) visible.stream().filter(node -> node.kind() == IslandChart.Kind.STATION).count();
+        long planned = visible.stream().filter(node -> node.kind() == IslandChart.Kind.STATION_PLANNED).count();
         Component known = debug()
-            ? Component.translatable("screen.island_test.debug_counts", visible.size() - stations, stations, graph.legs.stream()
-                .filter(this::visibleLeg).count())
+            ? Component.translatable("screen.island_test.debug_counts", stations + planned, stations, planned)
             : Component.translatable("screen.island_test.known_stations", stations);
         visible.sort(Comparator.comparingDouble(n -> p.depth(n.position())));
-        if (debug() && showLegs) {
+        if (debug() && showLegs && !stationsOnly) {
             drawLegs(graphics, p);
         }
         drawModels(graphics, p);
@@ -156,7 +235,9 @@ final class IslandMapScreen extends Screen {
             graphics.renderOutline(mark.x - 9, mark.y - 10, 19, 20, SELECTED_COLOR);
         }
         if (visible.isEmpty()) {
-            String message = pendingTicks > 0 ? "loading" : available ? "no_terrain" : "unavailable";
+            boolean loadingStations = debug() && stationsOnly && loadedStations < displayTiles.size();
+            String message = loadingStations ? "debug_loading" : loadedTerrain < displayTiles.size() ? "loading"
+                : debug() && stationsOnly ? "debug_no_stations" : "no_terrain";
             graphics.drawCenteredString(font, Component.translatable("screen.island_test." + message),
                 width / 2, (MAP_TOP + height - MAP_BOTTOM) / 2, 0xffa9c2cc);
         }
@@ -178,7 +259,7 @@ final class IslandMapScreen extends Screen {
             var pos = target.position();
             var kind = Component.translatable("screen.island_test.kind." + target.kind().name().toLowerCase(Locale.ROOT));
             var coords = Component.translatable("screen.island_test.node", kind, pos.getX(), pos.getY(), pos.getZ());
-            if (debug() && target.kind() != IslandChart.Kind.STATION) {
+            if (debug() && !target.kind().isStation()) {
                 coords.append(Component.translatable("screen.island_test.debug_node_info", target.members(), graph.adjacent(target).size()));
             }
             if (target.partial()) {
@@ -202,9 +283,10 @@ final class IslandMapScreen extends Screen {
     }
 
     private boolean inRegion(IslandChart.Node node) {
-        int radius = IslandMapNetwork.width(range) / 2;
-        return Math.abs((long) node.position().getX() - center.getX()) <= radius
-            && Math.abs((long) node.position().getZ() - center.getZ()) <= radius;
+        int radius = viewportRadius();
+        long dx = (long) node.position().getX() - center.getX();
+        long dz = (long) node.position().getZ() - center.getZ();
+        return dx >= -radius && dx < radius && dz >= -radius && dz < radius;
     }
 
     private boolean visibleLeg(IslandClimbGraph.Leg leg) {
@@ -291,7 +373,7 @@ final class IslandMapScreen extends Screen {
         float extent = 1.415f * span * Math.abs(tilt) + (bandIndex == 0 ? 2400 : 120) * vertical * elevation;
         float scale = zoom * Math.min(Math.max(1, width - 24) / (1.48f * span),
             Math.max(1, height - 126) / Math.max(span / 3, extent));
-        return new Projection(width / 2f + panX, (MAP_TOP + height - MAP_BOTTOM) / 2f + panY, center, y,
+        return new Projection(width / 2f, (MAP_TOP + height - MAP_BOTTOM) / 2f + panY, center, y,
             (float) Math.cos(yaw), (float) Math.sin(yaw), scale, tilt, elevation, vertical);
     }
 
@@ -341,16 +423,18 @@ final class IslandMapScreen extends Screen {
                     voxel(mesh, p, center, 4 * model, -model, 2.5f * model, 2 * model, color);
                 }
                 case STATION -> voxel(mesh, p, center, 0, 0, 4.5f, 7, 0xffc26a);
+                case STATION_PLANNED -> voxel(mesh, p, center, 0, 0, 3.5f, 5, 0xc7dde5);
             }
         }
         BufferUploader.drawWithShader(mesh.buildOrThrow());
         RenderSystem.enableCull();
         RenderSystem.enableDepthTest();
         for (IslandChart.Node node : visible) {
-            if (node.kind() == IslandChart.Kind.STATION) {
+            if (node.kind().isStation()) {
                 Point pos = p.point(node.position());
-                graphics.drawCenteredString(font, Component.translatable("screen.island_test.station_glyph"),
-                    pos.x, pos.y - 10, 0xffffcf79);
+                boolean generated = node.kind() == IslandChart.Kind.STATION;
+                var glyph = Component.translatable(generated ? "screen.island_test.station_glyph" : "screen.island_test.planned_glyph");
+                graphics.drawCenteredString(font, glyph, pos.x, pos.y - 10, generated ? 0xffffcf79 : 0xffc7dde5);
             }
         }
     }
@@ -406,20 +490,20 @@ final class IslandMapScreen extends Screen {
             dragged = false;
             return true;
         }
-        return super.mouseClicked(x, y, button);
+        return button == GLFW.GLFW_MOUSE_BUTTON_RIGHT || button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE
+            || super.mouseClicked(x, y, button);
     }
 
     @Override
     public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-            yaw += (float) dx * .014f;
+            yaw -= (float) dx * .014f;
             pitch = Math.clamp(pitch + (float) dy * .014f, -.55f, (float) Math.PI / 2);
             dragged = true;
             return true;
         }
         if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT || button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
-            panX += (float) dx;
-            panY += (float) dy;
+            pan(dx, dy);
             return true;
         }
         return super.mouseDragged(x, y, button, dx, dy);
@@ -447,13 +531,17 @@ final class IslandMapScreen extends Screen {
                 continue;
             }
             Point point = p.point(node.position());
-            double distance = Math.pow(point.x - x, 2) + Math.pow(point.y - y, 2);
+            double dx = point.x - x;
+            double distance = dx * dx + Math.pow(point.y - y, 2);
+            if (node.kind().isStation()) {
+                distance = Math.min(distance, dx * dx + Math.pow(point.y - 7 - y, 2));
+            }
             if (distance < best) {
                 best = distance;
                 target = node;
             }
         }
-        if (target == null && debug() && showLegs) {
+        if (target == null && debug() && showLegs && !stationsOnly) {
             double nearest = 16;
             for (var leg : graph.legs) {
                 if (visibleLeg(leg)) {
@@ -482,8 +570,9 @@ final class IslandMapScreen extends Screen {
         float oldZoom = zoom;
         zoom = Math.clamp(zoom * (float) Math.pow(1.16, vertical), .45f, 8f);
         float ratio = zoom / oldZoom;
-        panX += (float) (x - width / 2f - panX) * (1 - ratio);
-        panY += (float) (y - (MAP_TOP + height - MAP_BOTTOM) / 2f - panY) * (1 - ratio);
+        if (ratio != 1) {
+            pan((x - width / 2f) * (1 - ratio), (y - (MAP_TOP + height - MAP_BOTTOM) / 2f - panY) * (1 - ratio));
+        }
         return true;
     }
 
@@ -495,7 +584,7 @@ final class IslandMapScreen extends Screen {
             selectedLeg = null;
             return true;
         }
-        if (key == GLFW.GLFW_KEY_D && canDebug() && pendingTicks == 0) {
+        if (key == GLFW.GLFW_KEY_D && canDebug()) {
             if (debug()) {
                 debugRange = range;
                 range = playRange;
@@ -504,7 +593,16 @@ final class IslandMapScreen extends Screen {
                 range = debugRange;
             }
             zoom = 1;
-            refresh();
+            panY = 0;
+            target = null;
+            selectedLeg = null;
+            updateTiles();
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_G && debug()) {
+            stationsOnly = !stationsOnly;
+            target = null;
+            selectedLeg = null;
             return true;
         }
         if (key == GLFW.GLFW_KEY_L && debug()) {
@@ -516,12 +614,14 @@ final class IslandMapScreen extends Screen {
             pitch = pitch > 1.45f ? .6f : (float) Math.PI / 2;
             return true;
         }
-        if (pendingTicks == 0 && center != null) {
+        if (center != null) {
             if (key == GLFW.GLFW_KEY_V) {
                 range = IslandMapNetwork.nextRange(range);
-                panX = panY = 0;
+                panY = 0;
                 zoom = 1;
-                refresh();
+                target = null;
+                selectedLeg = null;
+                updateTiles();
                 return true;
             }
             if (key == GLFW.GLFW_KEY_R) {
@@ -531,10 +631,10 @@ final class IslandMapScreen extends Screen {
             int east = (key == GLFW.GLFW_KEY_RIGHT ? 1 : 0) - (key == GLFW.GLFW_KEY_LEFT ? 1 : 0);
             int south = (key == GLFW.GLFW_KEY_DOWN ? 1 : 0) - (key == GLFW.GLFW_KEY_UP ? 1 : 0);
             if (east != 0 || south != 0) {
-                int stride = IslandMapNetwork.width(range) / 2;
-                panX = panY = 0;
-                open(new IslandChartCache.Region(center.getX() + stride * east,
-                    center.getZ() + stride * south, range));
+                int stride = IslandMapTile.SIZE;
+                panY = 0;
+                moveCenter(center.getX() + stride * east, center.getZ() + stride * south);
+                updateTiles();
                 return true;
             }
         }

@@ -4,11 +4,16 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.WorldGenRegion;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -28,8 +33,11 @@ final class IslandLakeFeature extends Feature<NoneFeatureConfiguration> {
     private static final int[] WATER_HEIGHTS = {4, 2, 1};
     private static final Direction[] FACES = Direction.values();
 
-    IslandLakeFeature() {
+    private final boolean cutTributaries;
+
+    IslandLakeFeature(boolean cutTributaries) {
         super(NoneFeatureConfiguration.CODEC);
+        this.cutTributaries = cutTributaries;
     }
 
     @Override
@@ -40,6 +48,7 @@ final class IslandLakeFeature extends Feature<NoneFeatureConfiguration> {
         WorldGenLevel level = context.level();
         BlockPos origin = context.origin();
         List<BlockPos> candidates = new ArrayList<>();
+        var protection = new VillageProtection(level, origin);
         int startX = 2 + context.random().nextInt(3);
         int startZ = 2 + context.random().nextInt(3);
         for (int z = startZ; z < 15; z += 4) {
@@ -56,8 +65,12 @@ final class IslandLakeFeature extends Feature<NoneFeatureConfiguration> {
         for (int index = 0; index < Math.min(6, candidates.size()); index++) {
             for (int height : WATER_HEIGHTS) {
                 Set<BlockPos> lake = findBasin(level, candidates.get(index).above(height - 1));
-                if (!lake.isEmpty()) {
-                    IslandRiver river = IslandRiver.find(level, origin, lake, candidates.get(index).getY() + height - 1);
+                if (!lake.isEmpty() && lake.stream().noneMatch(protection::reserved)) {
+                    IslandRiver river = cutTributaries ? IslandRiver.find(level, origin, lake, candidates.get(index).getY() + height - 1) : null;
+                    if (river != null && (river.cuts().stream().anyMatch(protection::reserved)
+                        || river.water().keySet().stream().anyMatch(protection::reserved))) {
+                        river = null;
+                    }
                     lake.forEach(pos -> level.setBlock(pos, Blocks.WATER.defaultBlockState(), Block.UPDATE_CLIENTS));
                     if (river != null) {
                         river.place(level);
@@ -67,6 +80,48 @@ final class IslandLakeFeature extends Feature<NoneFeatureConfiguration> {
             }
         }
         return false;
+    }
+
+    private static final class VillageProtection {
+        private static final int BANK_MARGIN = 2;
+        private final Map<Long, List<BoundingBox>> starts = new HashMap<>();
+        private final WorldGenRegion region;
+        private final ChunkPos origin;
+
+        private VillageProtection(WorldGenLevel level, BlockPos origin) {
+            this.region = level instanceof WorldGenRegion generation ? generation : null;
+            this.origin = new ChunkPos(origin);
+        }
+
+        boolean reserved(BlockPos pos) {
+            if (region == null) {
+                return false;
+            }
+            int west = Math.max(origin.x - 1, (pos.getX() - BANK_MARGIN) >> 4);
+            int east = Math.min(origin.x + 1, (pos.getX() + BANK_MARGIN) >> 4);
+            int north = Math.max(origin.z - 1, (pos.getZ() - BANK_MARGIN) >> 4);
+            int south = Math.min(origin.z + 1, (pos.getZ() + BANK_MARGIN) >> 4);
+            for (int z = north; z <= south; z++) {
+                for (int x = west; x <= east; x++) {
+                    if (starts.computeIfAbsent(ChunkPos.asLong(x, z), this::stations).stream()
+                        .anyMatch(box -> withinBank(box, pos))) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private List<BoundingBox> stations(long key) {
+            return StationVillage.startsIn(region, new ChunkPos(key)).stream()
+                .map(start -> start.getBoundingBox()).toList();
+        }
+
+        private static boolean withinBank(BoundingBox box, BlockPos pos) {
+            return pos.getX() >= box.minX() - BANK_MARGIN && pos.getX() <= box.maxX() + BANK_MARGIN
+                && pos.getZ() >= box.minZ() - BANK_MARGIN && pos.getZ() <= box.maxZ() + BANK_MARGIN
+                && pos.getY() >= box.minY() - MAX_DEPTH && pos.getY() <= box.maxY() + BANK_MARGIN;
+        }
     }
 
     private static Set<BlockPos> findBasin(WorldGenLevel level, BlockPos start) {

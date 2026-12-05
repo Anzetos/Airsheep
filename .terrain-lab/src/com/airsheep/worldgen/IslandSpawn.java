@@ -3,6 +3,7 @@ package com.airsheep.worldgen;
 import java.util.Random;
 
 import com.mojang.logging.LogUtils;
+import com.mojang.math.OctahedralGroup;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
@@ -22,6 +23,7 @@ import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -44,19 +46,36 @@ public final class IslandSpawn {
     public IslandSpawn(IEventBus modBus) {
         var features = DeferredRegister.create(Registries.FEATURE, "island_test");
         features.register("island_shell", () -> new IslandShellFeature());
-        features.register("island_lake", () -> new IslandLakeFeature());
+        features.register("island_lake", () -> new IslandLakeFeature(true));
+        features.register("natural_lake", () -> new IslandLakeFeature(false));
         features.register(modBus);
         STRUCTURES.register(modBus);
         var pieceTypes = DeferredRegister.create(Registries.STRUCTURE_PIECE, "island_test");
         StationLot.TYPE = pieceTypes.register("station_lot", () -> (StructurePieceType.ContextlessType) StationLot::new);
+        StationGrading.TYPE = pieceTypes.register("station_grading", () -> (StructurePieceType.ContextlessType) StationGrading::new);
         pieceTypes.register(modBus);
         var densityTypes = DeferredRegister.create(Registries.DENSITY_FUNCTION_TYPE, "island_test");
         densityTypes.register("island_cells", IslandCells.CODEC::codec);
+        densityTypes.register("vertical_shift", IslandVerticalShift.CODEC::codec);
+        densityTypes.register("island_caves", IslandCaveDensity.CODEC::codec);
         densityTypes.register(modBus);
+        var biomeSources = DeferredRegister.create(Registries.BIOME_SOURCE, "island_test");
+        biomeSources.register("native_islands", () -> IslandBiomeSource.CODEC);
+        biomeSources.register(modBus);
         modBus.addListener(IslandMapNetwork::register);
+        modBus.addListener(IslandSpawn::warmRotations);
         NeoForge.EVENT_BUS.addListener(IslandSpawn::chooseSpawn);
         NeoForge.EVENT_BUS.addListener(StationIndex::onChunk);
         NeoForge.EVENT_BUS.addListener(IslandSpawn::registerMapCommand);
+    }
+
+    private static void warmRotations(FMLCommonSetupEvent event) {
+        // Vanilla initializes each rotation's direction map on first use without synchronization.
+        event.enqueueWork(() -> {
+            for (var rotation : OctahedralGroup.values()) {
+                rotation.rotate(Direction.NORTH);
+            }
+        });
     }
 
     private static void chooseSpawn(LevelEvent.CreateSpawnPosition event) {
@@ -82,7 +101,7 @@ public final class IslandSpawn {
 
     private static BlockPos findIsland(ServerLevel level, IslandBand band, int anchorX, int anchorZ) {
         var randomState = level.getChunkSource().randomState();
-        DensityFunction density = randomState.router().finalDensity();
+        DensityFunction density = randomState.router().initialDensityWithoutJaggedness();
         BlockPos safeSingleBlock = null;
         for (int ring = 0; ring <= SEARCH_RINGS; ring++) {
             for (int dz = -ring; dz <= ring; dz++) {
@@ -92,7 +111,7 @@ public final class IslandSpawn {
                     }
                     int x = anchorX + dx * SEARCH_SPACING;
                     int z = anchorZ + dz * SEARCH_SPACING;
-                    if (density.compute(new DensityFunction.SinglePointContext(x + 8, band.center(), z + 8)) <= 0) {
+                    if (density.compute(new DensityFunction.SinglePointContext(x + 8, band.terrainSampleY(), z + 8)) <= 0) {
                         continue;
                     }
                     level.getChunk(x >> 4, z >> 4);
