@@ -8,7 +8,7 @@ from struct import calcsize, unpack
 from zlib import decompress
 
 
-WORLD = Path(__file__).parent.parent / "island-terrain-test"
+WORLD = Path(__file__).resolve().parents[3] / "island-terrain-test"
 GROUND = -1664
 BANDS = ((-128, 107), (107, 675), (675, 1550), (1550, 2650), (2650, 3600))
 EMPTY = {"minecraft:air", "minecraft:cave_air", "minecraft:void_air"}

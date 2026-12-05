@@ -13,8 +13,9 @@ import numpy as np
 from read_terrain import chunks
 
 
-ROOT = Path(__file__).parent.parent
-SERVER = ROOT / ".terrain-lab/neoforge-server"
+LAB = Path(__file__).resolve().parent
+ROOT = LAB.parents[2]
+SERVER = LAB / "neoforge-server"
 BOUNDS = ((-1552, -754), (-754, -400), (200, 530), (1400, 1710))
 OLD_BOUNDS = ((-1552, -1150), *BOUNDS[1:])
 NAMES = ("低空", "中层", "高空", "极高空")

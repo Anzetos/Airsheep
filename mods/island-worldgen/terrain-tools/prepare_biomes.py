@@ -1,14 +1,15 @@
 """Extend the test preset with height-aware vanilla multi-noise biomes."""
 
-import io
 import json
 import shutil
-import zipfile
+import sys
 from pathlib import Path
 
+from vanilla_jar import open_vanilla_jar
 
-LAB = Path(__file__).parent
-WORKSPACE = LAB.parent
+
+LAB = Path(__file__).resolve().parent
+WORKSPACE = LAB.parents[2]
 WORLD = WORKSPACE / "island-biome-test"
 PACK = WORLD / "datapacks" / "island-terrain-test"
 NS = PACK / "data" / "island_test"
@@ -84,50 +85,48 @@ layers = [
 
 noise_entries = []
 surface_rules = []
-with zipfile.ZipFile(LAB / "minecraft-server-1.21.1.jar") as bundle:
-    inner = bundle.read("META-INF/versions/1.21.1/server-1.21.1.jar")
-    with zipfile.ZipFile(io.BytesIO(inner)) as vanilla:
-        for _, _, altitude_key, center, biomes in layers:
-            for name, base, temperature, humidity, decoration, surface, soil in biomes:
-                noise_entries.append({
-                    "biome": "island_test:" + name,
-                    "parameters": {
-                        "temperature": extent(*temperature),
-                        "humidity": extent(*humidity),
-                        "continentalness": extent(-2, 2),
-                        "erosion": extent(-2, 2),
-                        "weirdness": extent(-2, 2),
-                        "depth": altitude_key,
-                        "offset": 0,
-                    },
+with open_vanilla_jar(sys.argv[1]) as vanilla:
+    for _, _, altitude_key, center, biomes in layers:
+        for name, base, temperature, humidity, decoration, surface, soil in biomes:
+            noise_entries.append({
+                "biome": "island_test:" + name,
+                "parameters": {
+                    "temperature": extent(*temperature),
+                    "humidity": extent(*humidity),
+                    "continentalness": extent(-2, 2),
+                    "erosion": extent(-2, 2),
+                    "weirdness": extent(-2, 2),
+                    "depth": altitude_key,
+                    "offset": 0,
+                },
+            })
+            biome = json.loads(vanilla.read(f"data/minecraft/worldgen/biome/{base}.json"))
+            biome["carvers"] = {}
+            biome["features"] = []
+            if decoration is not None:
+                position = GROUND + center
+                dump(GEN / "placed_feature" / f"decorate_{name}.json", {
+                    "feature": "minecraft:" + decoration,
+                    "placement": [
+                        density("count", count=14),
+                        density("in_square"),
+                        density("height_range", height={
+                            "type": "minecraft:uniform",
+                            "min_inclusive": {"absolute": position - 30},
+                            "max_inclusive": {"absolute": position + 175},
+                        }),
+                        density("environment_scan", direction_of_search="down", max_steps=24,
+                                target_condition=density("solid"),
+                                allowed_search_condition=density("matching_blocks",
+                                                                 blocks=["minecraft:air", "minecraft:cave_air"])),
+                        density("random_offset", xz_spread=0, y_spread=1),
+                        density("biome"),
+                    ],
                 })
-                biome = json.loads(vanilla.read(f"data/minecraft/worldgen/biome/{base}.json"))
-                biome["carvers"] = {}
-                biome["features"] = []
-                if decoration is not None:
-                    position = GROUND + center
-                    dump(GEN / "placed_feature" / f"decorate_{name}.json", {
-                        "feature": "minecraft:" + decoration,
-                        "placement": [
-                            density("count", count=14),
-                            density("in_square"),
-                            density("height_range", height={
-                                "type": "minecraft:uniform",
-                                "min_inclusive": {"absolute": position - 30},
-                                "max_inclusive": {"absolute": position + 175},
-                            }),
-                            density("environment_scan", direction_of_search="down", max_steps=24,
-                                    target_condition=density("solid"),
-                                    allowed_search_condition=density("matching_blocks",
-                                                                     blocks=["minecraft:air", "minecraft:cave_air"])),
-                            density("random_offset", xz_spread=0, y_spread=1),
-                            density("biome"),
-                        ],
-                    })
-                    biome["features"] = [[] for _ in range(9)] + [["island_test:decorate_" + name]]
-                dump(GEN / "biome" / f"{name}.json", biome)
-                if surface is not None:
-                    surface_rules.append(biome_rule(name, surface, soil))
+                biome["features"] = [[] for _ in range(9)] + [["island_test:decorate_" + name]]
+            dump(GEN / "biome" / f"{name}.json", biome)
+            if surface is not None:
+                surface_rules.append(biome_rule(name, surface, soil))
 
 for key, first_octave in [("climate_temperature", -7), ("climate_humidity", -8)]:
     dump(GEN / "noise" / f"{key}.json", {"firstOctave": first_octave, "amplitudes": [1.0, 0.45]})

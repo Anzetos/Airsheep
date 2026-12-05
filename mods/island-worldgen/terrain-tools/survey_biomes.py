@@ -14,7 +14,7 @@ import numpy as np
 from read_terrain import BANDS, EMPTY, GROUND, LIQUIDS, chunks
 
 
-WORLD = Path(__file__).parent.parent / "island-biome-test"
+WORLD = Path(__file__).resolve().parents[3] / "island-biome-test"
 PACK = WORLD / "datapacks/island-terrain-test/data/island_test"
 NO_TERRAIN = EMPTY | LIQUIDS
 NAMES = {

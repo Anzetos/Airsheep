@@ -13,8 +13,8 @@ import numpy as np
 from read_terrain import EMPTY, GROUND, LIQUIDS, chunks
 
 
-LAB = Path(__file__).parent
-ROOT = LAB.parent
+LAB = Path(__file__).resolve().parent
+ROOT = LAB.parents[2]
 AFTER = LAB / "neoforge-server" / "worldgen-plateau-generated"
 BEFORE = ROOT / "island-biome-test"
 SIDE = 512

@@ -1,15 +1,16 @@
 """Project Overworld relief onto separated islands with enclosed lakes."""
 
 import copy
-import io
 import json
-import zipfile
 import shutil
+import sys
 from pathlib import Path
 
+from vanilla_jar import open_vanilla_jar
 
-LAB = Path(__file__).parent
-ROOT = LAB.parent
+
+LAB = Path(__file__).resolve().parent
+ROOT = LAB.parents[2]
 SOURCE = ROOT / "island-biome-test" / "datapacks" / "island-terrain-test"
 PREVIEW_WORLD = LAB / "neoforge-server" / "worldgen-contours-preview"
 PACK = PREVIEW_WORLD / "datapacks" / "island-terrain-test"
@@ -66,7 +67,7 @@ def soft_min(first, second, width):
 
 
 shutil.copytree(SOURCE, PACK, dirs_exist_ok=True)
-shutil.copytree(LAB / "resources", PACK, dirs_exist_ok=True)
+shutil.copytree(LAB.parent / "resources", PACK, dirs_exist_ok=True)
 dump(GEN / "noise" / "cell_seed.json", {"firstOctave": -6, "amplitudes": [1.0, .41]})
 for axis in ("x", "z"):
     key = f"warp_{axis}"
@@ -505,12 +506,10 @@ for rule in island_rules:
         break
 dump(settings_path, settings)
 
-with zipfile.ZipFile(LAB / "minecraft-server-1.21.1.jar") as bundle:
-    inner = bundle.read("META-INF/versions/1.21.1/server-1.21.1.jar")
-    with zipfile.ZipFile(io.BytesIO(inner)) as vanilla:
-        apply_overworld_features(vanilla)
-        write_vanilla_islands(vanilla, settings)
-        write_natural_islands(vanilla, settings)
+with open_vanilla_jar(sys.argv[1]) as vanilla:
+    apply_overworld_features(vanilla)
+    write_vanilla_islands(vanilla, settings)
+    write_natural_islands(vanilla, settings)
 
 for registry in ("configured_feature", "placed_feature"):
     (GEN / registry).mkdir(exist_ok=True)

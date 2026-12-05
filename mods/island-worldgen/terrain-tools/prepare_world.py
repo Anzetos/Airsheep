@@ -1,15 +1,16 @@
 """Prepare the datapack and local server settings for the terrain sample."""
 
 import copy
-import io
 import json
 import shutil
-import zipfile
+import sys
 from pathlib import Path
 
+from vanilla_jar import open_vanilla_jar
 
-LAB = Path(__file__).parent
-WORLD = LAB.parent / "island-terrain-test"
+
+LAB = Path(__file__).resolve().parent
+WORLD = LAB.parents[2] / "island-terrain-test"
 PACK = WORLD / "datapacks" / "island-terrain-test"
 NS = PACK / "data" / "island_test"
 BOTTOM = -1792
@@ -49,17 +50,15 @@ def pick_height(low, high, inside):
     )
 
 
-with zipfile.ZipFile(LAB / "minecraft-server-1.21.1.jar") as server_bundle:
-    version_jar = next(name for name in server_bundle.namelist() if name.startswith("META-INF/versions/") and name.endswith(".jar"))
-    with zipfile.ZipFile(io.BytesIO(server_bundle.read(version_jar))) as server:
-        def vanilla(name):
-            return json.loads(server.read("data/minecraft/" + name + ".json"))
+with open_vanilla_jar(sys.argv[1]) as server:
+    def vanilla(name):
+        return json.loads(server.read("data/minecraft/" + name + ".json"))
 
-        dimension = vanilla("dimension_type/overworld")
-        settings = vanilla("worldgen/noise_settings/floating_islands")
-        biome = vanilla("worldgen/biome/plains")
-        preset = vanilla("worldgen/world_preset/normal")
-        base_noise = vanilla("worldgen/density_function/end/base_3d_noise")
+    dimension = vanilla("dimension_type/overworld")
+    settings = vanilla("worldgen/noise_settings/floating_islands")
+    biome = vanilla("worldgen/biome/plains")
+    preset = vanilla("worldgen/world_preset/normal")
+    base_noise = vanilla("worldgen/density_function/end/base_3d_noise")
 
 dump(PACK / "pack.mcmeta", {"pack": {"pack_format": 48, "description": "Island terrain test | solid ground + four altitude bands"}})
 dimension.update(min_y=BOTTOM, height=HEIGHT, logical_height=HEIGHT)

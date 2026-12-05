@@ -7,7 +7,7 @@ Airsheep 是一个 Minecraft 空岛飞船整合包原型。玩家驾驶蒸汽飞
 - [本地构建](docs/本地构建.md) · [模组与光影清单](docs/模组与光影清单.md) · [文件组织规范](docs/文件组织规范.md)
 - [世界生成](docs/世界生成.md) · [游戏内航图](docs/游戏内航图.md)
 - [整合包策划案](docs/空岛飞船整合包策划案.md)
-- [模组源码](.terrain-lab/src/) · [地形生成脚本](.terrain-lab/) · [本地化资源](.terrain-lab/resources/)
+- [模组源码](mods/island-worldgen/src/) · [地形生成脚本](mods/island-worldgen/terrain-tools/) · [本地化资源](mods/island-worldgen/resources/)
 - [空岛分布原型](prototypes/island-distribution.html) · [三维站点航图原型](prototypes/sky-station-atlas.html)
 
 浏览器原型可从本地直接打开，原型坐标用于设计讨论。地形分析脚本以本地实验存档为输入。
@@ -16,4 +16,4 @@ Airsheep 是一个 Minecraft 空岛飞船整合包原型。玩家驾驶蒸汽飞
 
 ## 上游署名
 
-早期地形实验使用了 KURONAMI 的 Sky World 轮廓数据，随源码附有 [上游 MIT 许可](.terrain-lab/sky-world-MIT.txt)。
+早期地形实验使用了 KURONAMI 的 Sky World 轮廓数据，随源码附有 [上游 MIT 许可](mods/island-worldgen/terrain-tools/sky-world-MIT.txt)。
