@@ -1,0 +1,35 @@
+:root {
+  color-scheme: dark;
+  --background: #131e27;
+  --foreground: #e7eef1;
+  --muted-foreground: #a8bcc8;
+  --font-size-base: 16px;
+  --blue: #79bce5;
+  --orange: #f1ad67;
+  --purple: #baa7ee;
+  --green: #84cca0;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font: 1rem / 1.5 system-ui, sans-serif;
+  margin: 0;
+}
+
+main { padding: 1.25rem; max-width: 76rem; margin-inline: auto; }
+h1 { margin: 0; font-size: 1.5rem; }
+.text-small { font-size: .875rem; }
+.text-muted { color: var(--muted-foreground); }
+.tabular-nums { font-variant-numeric: tabular-nums; }
+.btn, .form-control, .form-select {
+  padding: .35rem .55rem;
+  color: inherit;
+  background: #1e303e;
+  border: 1px solid #526775;
+  border-radius: .3rem;
+  font: inherit;
+  box-sizing: border-box;
+}
+.btn { cursor: pointer; }
+.btn-primary { background: #27516a; }

@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang='zh-CN'>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>空岛分布原型</title>
+<link rel='stylesheet' href='prototype.css'>
+<main>
+<section id="modpack-island-distribution">
+  <style>
+    #modpack-island-distribution { display:grid; gap:.8em; }
+    #modpack-island-distribution form { display:flex; align-items:end; flex-wrap:wrap; gap:8px 14px; }
+    #modpack-island-distribution form label { display:grid; gap:4px; flex:1 1 105px; min-width:0; }
+    #modpack-island-distribution form label.island-seed { flex:1.5 1 170px; }
+    #modpack-island-distribution .seed-row { display:flex; gap:5px; }
+    #modpack-island-distribution input, #modpack-island-distribution select { width:100%; min-width:0; }
+    #modpack-island-distribution button { white-space:nowrap; }
+    #modpack-island-distribution svg { width:100%; height:clamp(390px,72vw,565px); display:block; touch-action:none; }
+    #modpack-island-distribution svg:active { cursor:grabbing; }
+    #modpack-island-distribution svg text { fill:var(--foreground); stroke:var(--background); stroke-width:3px; paint-order:stroke; stroke-linejoin:round; pointer-events:none; }
+    #modpack-island-distribution svg .axis { fill:var(--muted-foreground); }
+    #modpack-island-distribution .island-legend { display:flex; flex-wrap:wrap; gap:5px 15px; }
+    #modpack-island-distribution .island-legend span { display:inline-flex; gap:.4em; align-items:center; }
+    #modpack-island-distribution .island-legend i { width:.68em; height:.68em; border-radius:50%; }
+  </style>
+  <h1>空岛分布</h1>
+  <form>
+    <label class="island-seed"><span>世界种子</span><span class="seed-row"><input class="form-control" name="seed" value="20261204" maxlength="80"><button type="submit" class="btn btn-primary">生成</button></span></label>
+    <label><span>空域</span><select class="form-select" name="band">
+      <option value="-1">全部空域</option><option value="0">低空</option><option value="1">中层</option><option value="2">高空</option><option value="3">极高空</option>
+    </select></label>
+    <label><span>视角</span><select class="form-select" name="view">
+      <option value="3d">三维 · 拖动旋转</option><option value="xz">俯视 · XZ</option><option value="xy">侧视 · XY</option>
+    </select></label>
+  </form>
+  <div class="island-legend text-small" aria-live="polite"></div>
+  <svg role="img" aria-label="按种子生成的三维空岛分布，浅色水平面标记地表和各空域分界"></svg>
+  <div class="text-small text-muted" data-island-detail aria-live="polite">预览范围 · XZ 6,500 × 6,500 格</div>
+  <script>
+  (() => {
+    const root = document.getElementById("modpack-island-distribution");
+    const form = root.querySelector("form");
+    const svg = root.querySelector("svg");
+    const seedField = form.querySelector("[name=seed]");
+    const bandField = form.querySelector("[name=band]");
+    const viewField = form.querySelector("[name=view]");
+    const legend = root.querySelector(".island-legend");
+    const detail = root.querySelector("[data-island-detail]");
+    const half = 3250;
+    const bands = [
+      {name:"低空", min:0, max:675, minCount:14, maxCount:18, color:"var(--viz-series-1, var(--blue))"},
+      {name:"中层", min:675, max:1550, minCount:10, maxCount:14, color:"var(--viz-series-2, var(--orange))"},
+      {name:"高空", min:1550, max:2650, minCount:7, maxCount:10, color:"var(--viz-series-3, var(--green))"},
+      {name:"极高空", min:2650, max:3600, minCount:4, maxCount:6, color:"var(--viz-series-4, var(--purple))"}
+    ];
+    const integer = new Intl.NumberFormat("zh-CN", {maximumFractionDigits:0});
+    const fmt = n => integer.format(n);
+    let seed = seedField.value;
+    let yaw = -.64;
+    let pitch = .36;
+    let islands = [];
+    let selected = null;
+
+    function randomFor(key) {
+      let state = 2166136261;
+      for (const symbol of key) state = Math.imul(state ^ symbol.codePointAt(0), 16777619);
+      return () => {
+        state = (state + 0x6D2B79F5) | 0;
+        let n = Math.imul(state ^ state >>> 15, 1 | state);
+        n = (n + Math.imul(n ^ n >>> 7, 61 | n)) ^ n;
+        return ((n ^ n >>> 14) >>> 0) / 4294967296;
+      };
+    }
+
+    function generate(worldSeed) {
+      const result = [];
+      for (const [level, band] of bands.entries()) {
+        const random = randomFor(worldSeed + "|" + level);
+        const count = band.minCount + Math.floor(random() * (band.maxCount - band.minCount + 1));
+        const centers = Array.from({length:3 - Math.floor(level / 2)}, () => ({
+          x:(random() - .5) * 4100, z:(random() - .5) * 4100
+        }));
+        const placed = [];
+        for (let attempt = 0; placed.length < count && attempt < 350; attempt++) {
+          const clustered = random() < .58;
+          const center = centers[Math.floor(random() * centers.length)];
+          const x = clustered ? center.x + (random() - .5) * 2350 : (random() - .5) * 5700;
+          const z = clustered ? center.z + (random() - .5) * 2350 : (random() - .5) * 5700;
+          const radius = 155 + Math.pow(random(), 1.6) * (level > 1 ? 620 : 510);
+          const aspect = .68 + random() * .48;
+          const thick = radius * (.34 + random() * .27);
+          const y = band.min + 120 + thick + random() * Math.max(1, band.max - band.min - 175 - thick);
+          if (Math.max(Math.abs(x), Math.abs(z)) + radius * Math.max(1, aspect) > half - 40) continue;
+          if (placed.some(island => Math.hypot(island.x - x, island.z - z, (island.y - y) * 1.6)
+            < (island.radius + radius) * .84 + 130)) continue;
+          const ridge = radius * (.065 + random() * .11);
+          const spin = random() * 2 * Math.PI;
+          const shape = Array.from({length:13}, () => [.76 + random() * .34, random() - .5]);
+          placed.push({id:result.length + placed.length, x, y, z, level, radius, aspect, thick, ridge, spin, shape});
+        }
+        result.push(...placed);
+      }
+      return result;
+    }
+
+    function draw() {
+      const width = Math.max(280, svg.clientWidth);
+      const height = svg.clientHeight || 470;
+      const view = viewField.value;
+      const layer = Number(bandField.value);
+      const visible = islands.filter(island => layer < 0 || island.level === layer);
+      const yMin = layer < 0 ? 0 : bands[layer].min;
+      const yMax = layer < 0 ? 3600 : bands[layer].max;
+      const planes = layer < 0 ? [0, 675, 1550, 2650] : [yMin, yMax];
+      const square = y => [[-half,y,-half], [half,y,-half], [half,y,half], [-half,y,half]];
+      svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+      svg.replaceChildren();
+      const ns = "http://www.w3.org/2000/svg";
+      function add(tag, attrs, label) {
+        const node = document.createElementNS(ns, tag);
+        for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+        if (label) node.textContent = label;
+        svg.appendChild(node);
+        return node;
+      }
+      function orient([x,y,z]) {
+        if (view === "xz") return [x,z,y];
+        if (view === "xy") return [x,-y,z];
+        const depth = -x * Math.sin(yaw) + z * Math.cos(yaw);
+        return [x * Math.cos(yaw) + z * Math.sin(yaw),
+          depth * Math.sin(pitch) - y * Math.cos(pitch),
+          depth * Math.cos(pitch) + y * Math.sin(pitch)];
+      }
+      const frame = [...square(yMin), ...square(yMax)].map(orient);
+      const x0 = Math.min(...frame.map(p => p[0]));
+      const x1 = Math.max(...frame.map(p => p[0]));
+      const y0 = Math.min(...frame.map(p => p[1]));
+      const y1 = Math.max(...frame.map(p => p[1]));
+      const scale = Math.min((width - 64) / Math.max(1, x1 - x0), (height - 64) / Math.max(1, y1 - y0));
+      function project(point) {
+        const [x,y] = orient(point);
+        return [width / 2 + (x - (x0 + x1) / 2) * scale, height / 2 + (y - (y0 + y1) / 2) * scale];
+      }
+      const pts = points => points.map(point => project(point).join(",")).join(" ");
+      function line(a, b, opacity = .34, weight = 1) {
+        const [x1,y1] = project(a);
+        const [x2,y2] = project(b);
+        add("line", {x1,y1,x2,y2,stroke:"var(--muted-foreground)","stroke-width":weight,"stroke-opacity":opacity});
+      }
+      if (view === "xz") {
+        const base = square(0);
+        add("polygon",{points:pts(base),fill:"none",stroke:"var(--border)"});
+        for (const offset of [-2000,0,2000]) {
+          line([offset,0,-half],[offset,0,half],.18);
+          line([-half,0,offset],[half,0,offset],.18);
+        }
+      } else {
+        for (const y of planes) {
+          if (view === "3d") {
+            add("polygon",{points:pts(square(y)),fill:"var(--foreground)","fill-opacity":y === 0 ? .047 : .023,
+              stroke:"var(--muted-foreground)","stroke-opacity":y === 0 ? .54 : .30});
+            line([-half,y,0],[half,y,0],.25);
+            line([0,y,-half],[0,y,half],.25);
+          } else line([-half,y,0],[half,y,0],.42);
+        }
+      }
+      const sorted = [...visible].sort((a,b) => orient([a.x,a.y,a.z])[2] - orient([b.x,b.y,b.z])[2]);
+      for (const island of sorted) {
+        const color = bands[island.level].color;
+        const {x,y,z,radius,spin,aspect,ridge,thick,shape} = island;
+        const rim = shape.map(([edge,rough], i) => {
+          const angle = spin + i * 2 * Math.PI / shape.length;
+          return [x + Math.cos(angle) * radius * edge, y + ridge * rough, z + Math.sin(angle) * radius * aspect * edge];
+        });
+        const shelf = rim.map(([u,v,w], i) => [x+(u-x)*.71, v-thick*(.29+shape[i][0]*.12), z+(w-z)*.72]);
+        const base = [x + Math.cos(spin) * radius * .14, y - thick, z + Math.sin(spin) * radius * .14];
+        const summit = [x - Math.sin(spin)*radius*.19,y+ridge,z+Math.cos(spin)*radius*.13];
+        if (view !== "xz") {
+          for (let i=0; i<rim.length; i++) {
+            const j = (i+1)%rim.length;
+            const a = project(rim[i]);
+            const b = project(rim[j]);
+            const c = project(shelf[i]);
+            if ((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]) > 0) continue;
+            add("polygon",{points:pts([rim[i],rim[j],shelf[j],shelf[i]]),fill:"color-mix(in srgb, "+color+" 48%, var(--muted-foreground))"});
+            add("polygon",{points:pts([shelf[i],shelf[j],base]),fill:"color-mix(in srgb, "+color+" 25%, var(--muted-foreground))"});
+          }
+        }
+        if (view !== "xy") {
+          add("polygon",{points:pts(rim),fill:"color-mix(in srgb, "+color+" 58%, var(--background))",stroke:color,"stroke-width":.9});
+          for (let i=0; i<rim.length; i+=2) {
+            add("polygon",{points:pts([rim[i],rim[(i+1)%rim.length],summit]),fill:color,"fill-opacity":.24});
+          }
+        }
+        const [cx,cy]=project([x,y,z]);
+        const target=add("circle",{cx,cy,r:Math.max(8,radius*scale*.60),fill:"transparent",
+          stroke:island === selected ? "var(--foreground)" : "none","stroke-width":1,class:"cursor-interaction"});
+        target.dataset.island=String(island.id);
+      }
+      if (view !== "xz") for (const y of planes) {
+        const [x,py] = square(y).map(project).reduce((a,b) => b[0] > a[0] ? b : a);
+        add("text",{x:x-3,y:py-6,"text-anchor":"end",class:"axis text-small"},y === 0 ? "地表参考 · Y 0" : "Y " + fmt(y));
+      }
+      add("text",{x:10,y:height-9,class:"axis text-small"},view === "xz" ? "XZ 俯视" : view === "xy" ? "XY 侧视" : "XYZ 三维");
+      const bar = scale * 1000;
+      add("line",{x1:width-22-bar,y1:height-24,x2:width-22,y2:height-24,stroke:"var(--muted-foreground)"});
+      add("text",{x:width-20,y:height-9,"text-anchor":"end",class:"axis text-small"},"1,000 格");
+    }
+
+    function update() {
+      const active = Number(bandField.value);
+      legend.replaceChildren();
+      for (const [i,band] of bands.entries()) {
+        if (active >= 0 && active !== i) continue;
+        const item = document.createElement("span");
+        const mark = document.createElement("i");
+        mark.style.background = band.color;
+        item.append(mark, band.name + " " + islands.filter(island => island.level === i).length + " 座");
+        legend.appendChild(item);
+      }
+      detail.textContent = selected ?
+        bands[selected.level].name + " · Y " + fmt(selected.y) + " · 岛体宽约 " + fmt(selected.radius * 1.8) + " 格" :
+        "预览范围 · XZ 6,500 × 6,500 格";
+      draw();
+    }
+
+    function save() {
+      window.openai?.setWidgetState?.({
+        modelContent:{seed,band:bandField.value},
+        privateContent:{view:viewField.value,yaw,pitch}
+      })?.catch(() => {});
+    }
+    function restore(state) {
+      const model = state?.modelContent;
+      const settings = state?.privateContent;
+      if (typeof model?.seed === "string" && model.seed.trim()) seedField.value = model.seed.slice(0,80);
+      if ([...bandField.options].some(option => option.value === model?.band)) bandField.value = model.band;
+      if ([...viewField.options].some(option => option.value === settings?.view)) viewField.value = settings.view;
+      if (Number.isFinite(settings?.yaw)) yaw = settings.yaw;
+      if (Number.isFinite(settings?.pitch)) pitch = settings.pitch;
+      seed = seedField.value;
+      selected = null;
+      islands = generate(seed);
+      update();
+    }
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      seed = seedField.value.trim() || "20261204";
+      seedField.value = seed;
+      selected = null;
+      islands = generate(seed);
+      update();
+      save();
+    });
+    bandField.addEventListener("change", () => {selected = null; update(); save();});
+    viewField.addEventListener("change", () => {draw(); save();});
+    svg.addEventListener("pointerdown", event => {
+      if (event.button !== 0) return;
+      const target = event.target.dataset.island;
+      const origin = [event.clientX,event.clientY];
+      let last = origin;
+      let dragged = false;
+      svg.setPointerCapture(event.pointerId);
+      function move(input) {
+        if (Math.hypot(input.clientX-origin[0],input.clientY-origin[1]) > 5) dragged = true;
+        if (dragged && viewField.value === "3d") {
+          yaw += (input.clientX-last[0]) * .01;
+          pitch = Math.max(.08, Math.min(1.36, pitch+(input.clientY-last[1])*.009));
+          draw();
+        }
+        last = [input.clientX,input.clientY];
+      }
+      function end(input) {
+        svg.removeEventListener("pointermove",move);
+        svg.removeEventListener("pointerup",end);
+        svg.removeEventListener("pointercancel",end);
+        if (!dragged && input.type === "pointerup") {
+          selected = islands.find(island => String(island.id) === target) || null;
+          update();
+        }
+        save();
+      }
+      svg.addEventListener("pointermove",move);
+      svg.addEventListener("pointerup",end);
+      svg.addEventListener("pointercancel",end);
+    });
+    restore(window.openai?.widgetState);
+    new ResizeObserver(draw).observe(svg);
+    window.addEventListener("openai:set_globals", event => {
+      if (event.detail?.globals?.widgetState) restore(event.detail.globals.widgetState);
+    });
+  })();
+  </script>
+</section>
+
+</main>
+</html>
