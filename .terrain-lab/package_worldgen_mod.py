@@ -9,12 +9,13 @@ ROOT = Path(__file__).parent.parent
 parser = ArgumentParser()
 parser.add_argument("--pack", type=Path, default=ROOT / "island-biome-test" / "datapacks" / "island-terrain-test")
 parser.add_argument("--output", type=Path, default=ROOT / "island-worldgen-neoforge-1.21.1.jar")
-parser.add_argument("--version", default="0.1.0")
+parser.add_argument("--version", help="Override the version in version.txt")
 parser.add_argument("--classes", type=Path)
 args = parser.parse_args()
 PACK = args.pack
 PRESET = PACK / "data" / "island_test" / "worldgen" / "world_preset" / "natural_islands.json"
 MOD = args.output
+version = args.version or Path(__file__).with_name("version.txt").read_text(encoding="utf-8").strip()
 
 metadata = """modLoader="lowcodefml"
 loaderVersion="[1,)"
@@ -42,7 +43,7 @@ side="BOTH"
 """
 
 with ZipFile(MOD, "w", ZIP_DEFLATED) as jar:
-    manifest = metadata.replace("MOD_VERSION", args.version)
+    manifest = metadata.replace("MOD_VERSION", version)
     if args.classes:
         manifest = manifest.replace('modLoader="lowcodefml"', 'modLoader="javafml"').replace('loaderVersion="[1,)"', 'loaderVersion="[4,)"')
         for path in sorted(args.classes.rglob("*.class")):

@@ -567,6 +567,6 @@ for band, center, _, _ in BANDS:
     view = GEN.parent / "function" / f"{band}.mcfunction"
     view.write_text(f"gamemode spectator @s\ntp @s ~ {center+94} ~ 0 35\n", encoding="utf-8")
 meta = load(PACK / "pack.mcmeta")
-meta["pack"]["description"] = "Island worldgen 0.20.0 | Dry station plots and native Overworld relief"
+meta["pack"]["description"] = "Airsheep island world generation"
 dump(PACK / "pack.mcmeta", meta)
 print(PACK)
