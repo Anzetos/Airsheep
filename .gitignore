@@ -1,4 +1,5 @@
 /build/
+/.minecraft-client/
 /island-terrain-test/
 /island-biome-test/
 /.terrain-lab/neoforge-server/

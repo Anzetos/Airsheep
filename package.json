@@ -1,0 +1,132 @@
+{
+  "formatVersion": 1,
+  "game": "minecraft",
+  "versionId": "0.14.0-playtest.2",
+  "name": "Airsheep Windows Playtest",
+  "dependencies": {
+    "minecraft": "1.21.1",
+    "neoforge": "21.1.268"
+  },
+  "files": [
+    {
+      "path": "mods/clearvoid-mc1.21.1-1.3.1.jar",
+      "hashes": {
+        "sha1": "5223ec7cccf1d7f4121e60295ac076f9e59aeee1",
+        "sha512": "762705e4c8d3c08cc96a0a00f616b502fbfc9a995870f40966ef61a636edd3a61a34c11ecf057c5a913867844f0c779fa91daa745979508802430fe086283d37"
+      },
+      "env": {"client": "required", "server": "unsupported"},
+      "downloads": ["https://cdn.modrinth.com/data/xsFn8GIq/versions/kNr2s3Ct/clearvoid-mc1.21.1-1.3.1.jar"],
+      "fileSize": 82482
+    },
+    {
+      "path": "mods/iris-neoforge-1.8.14-beta.1+mc1.21.1.jar",
+      "hashes": {
+        "sha512": "33fddb430e16222902eac75b8b3d57c381b0f3cc729f3b56c4628df12ca108f23a0b11e2feb167923d6d14d1fc7e8ee1a977ec421b19d1951bdca74c4092b9c5",
+        "sha1": "1bd129cf7bce65d6b1c0543045f0620c98a0f885"
+      },
+      "env": {"client": "required", "server": "unsupported"},
+      "downloads": ["https://cdn.modrinth.com/data/YL57xq9U/versions/KduFYu4t/iris-neoforge-1.8.14-beta.1%2Bmc1.21.1.jar"],
+      "fileSize": 2540723
+    },
+    {
+      "path": "mods/sodium-neoforge-0.8.13+mc1.21.1.jar",
+      "hashes": {
+        "sha1": "1757289be21ed18db5b0d90703fa3db1b2de5693",
+        "sha512": "4f537696af95411e9daf15795fb5fcbc49913d488a96fa912fa8f1d7db408710995e8a1461190f3cd0f8217bf9e35e9539176592428ed587ca2d7aa84450a390"
+      },
+      "env": {"client": "required", "server": "unsupported"},
+      "downloads": ["https://cdn.modrinth.com/data/AANobbMI/versions/uMOpc5uV/sodium-neoforge-0.8.13%2Bmc1.21.1.jar"],
+      "fileSize": 1292934
+    },
+    {
+      "path": "mods/create-1.21.1-6.0.10.jar",
+      "hashes": {
+        "sha512": "11cc8fc049d2f67f6548c7abfada6b82a3adb5c7ca410a742de04bbca76e03862c518721b88d806f6e6d768a4d68531fdb903a85859b25d1484d550cc7bafd4b",
+        "sha1": "0e97e49837bed766e6f28a4c95b04885d6acc353"
+      },
+      "env": {"client": "required", "server": "required"},
+      "downloads": ["https://cdn.modrinth.com/data/LNytGWDc/versions/UjX6dr61/create-1.21.1-6.0.10.jar"],
+      "fileSize": 19123767
+    },
+    {
+      "path": "mods/create-aeronautics-bundled-1.21.1-1.3.3.jar",
+      "hashes": {
+        "sha512": "e28026fd6447b997f2c9b81c1d939094cf26c5c8572c6194b65282106f17257729efaecec670d0f2c84c6d7b2160102b08abb4e5822cf0fc01a4f4c74e5640a8",
+        "sha1": "fc2757dad6ac888fc7624865d8ad2d2e02fad8f3"
+      },
+      "env": {"client": "required", "server": "required"},
+      "downloads": ["https://cdn.modrinth.com/data/oWaK0Q19/versions/demX2roU/create-aeronautics-bundled-1.21.1-1.3.3.jar"],
+      "fileSize": 33133981
+    },
+    {
+      "path": "mods/sable-neoforge-1.21.1-2.0.6.jar",
+      "hashes": {
+        "sha1": "cf46f7e8c1511f170abcdbee739944f0540549bf",
+        "sha512": "76d293ce751a01cb9c095a3659b0a41e03e005480bc9d76dfdc73ec7c2eabf7923740c7b077921d42616673c496cd5143569f2085ddcebe174fd91d81e2a04b8"
+      },
+      "env": {"client": "required", "server": "required"},
+      "downloads": ["https://cdn.modrinth.com/data/T9PomCSv/versions/fg9dTRz9/sable-neoforge-1.21.1-2.0.6.jar"],
+      "fileSize": 12986135
+    },
+    {
+      "path": "mods/xaerominimap-neoforge-1.21.1-26.6.0.jar",
+      "hashes": {
+        "sha512": "d56b93ddb921285624b491d6a85aba23748bec9974867399c881c257eb25a746df92a735473adf3a6875e0928a56ff78245d5238eb9207b0e45c3fec20c896dc",
+        "sha1": "551e8e2aa3498b506cc949a74606cdc0380e5e00"
+      },
+      "env": {"client": "required", "server": "unsupported"},
+      "downloads": ["https://cdn.modrinth.com/data/1bokaNcj/versions/irjR7dHk/xaerominimap-neoforge-1.21.1-26.6.0.jar"],
+      "fileSize": 2186351
+    },
+    {
+      "path": "mods/xaeroworldmap-neoforge-1.21.1-1.47.0.jar",
+      "hashes": {
+        "sha512": "4d2d78bc85afa002f682ef344b7284cf1baa4903cc5a11cd1d7bd260ac63952580ae717bab47079540ead633cdd5d8e4fdf230dc99a68bcb7a269500e7dada13",
+        "sha1": "2936c9cb9dfbdab145fe6f1e8ae2c68915246a5f"
+      },
+      "env": {"client": "required", "server": "unsupported"},
+      "downloads": ["https://cdn.modrinth.com/data/NcUtCpym/versions/SnQ4SoDe/xaeroworldmap-neoforge-1.21.1-1.47.0.jar"],
+      "fileSize": 1427078
+    },
+    {
+      "path": "mods/DistantHorizons-3.3.3-1.21.1-fabric-neoforge.jar",
+      "hashes": {
+        "sha1": "4357b4d19fab818780c94f0e43dad1cc931634b2",
+        "sha512": "d14b32d3fd143a06514d6ad388eee11e9d657c84e1a937aaf8d033b1137fb43ef8b05cff1011a994cc42f3106823c51234f8bc18d72bb05bc317a20ea83c50ed"
+      },
+      "env": {"client": "required", "server": "optional"},
+      "downloads": ["https://cdn.modrinth.com/data/uCdwusMi/versions/9w34y8ai/DistantHorizons-3.3.3-1.21.1-fabric-neoforge.jar"],
+      "fileSize": 28289212
+    },
+    {
+      "path": "mods/maphorizons-1.1.0.jar",
+      "hashes": {
+        "sha512": "1f401b391ba07906ffff5421fe47add6c6f30111a303533bb353b9df630334b23c7a8d786743c7f07ffa8b401f174aa5146305b5921b545148de1731816860d7",
+        "sha1": "90944a88c694a8528352491f2b57d20d6dfd4de6"
+      },
+      "env": {"client": "required", "server": "unsupported"},
+      "downloads": ["https://www.curseforge.com/api/v1/mods/1761933/files/9303571/download"],
+      "fileSize": 108950
+    },
+    {
+      "path": "mods/SSRD-2.1.0-1.21.1.jar",
+      "hashes": {
+        "sha1": "e2b17ba94269f7d8cb460ac481bc7de85cc902e2",
+        "sha512": "d4005a6a326ac8e3c9cb9f4232997d13aacb88b8100a32686f046d9555a8a3adf83d26140b11ef62249e5be6b0ff552bac09bad78dc04cac8538af49d2cf42bc"
+      },
+      "env": {"client": "required", "server": "required"},
+      "downloads": ["https://cdn.modrinth.com/data/fJ183v3D/versions/jwAbL8a9/SSRD-2.1.0-1.21.1.jar"],
+      "fileSize": 101140
+    },
+    {
+      "path": "shaderpacks/ComplementaryReimagined_r5.6.1.zip",
+      "hashes": {
+        "sha1": "7fa0a31aa9375ad63e4b13cb1de8d4a9702dd74e",
+        "sha512": "01426ce261df8a4fa99366efe30e98656bac43ac8a71db1265edb0b49c5e4abb9ada09d6877a6c1d728244fde202f57118339d3a0503a1cbc8af88325c8d4f5a"
+      },
+      "env": {"client": "required", "server": "unsupported"},
+      "downloads": ["https://cdn.modrinth.com/data/HVnmMxH1/versions/OfRF7dTR/ComplementaryReimagined_r5.6.1.zip"],
+      "fileSize": 500696
+    }
+  ]
+}
