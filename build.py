@@ -1,75 +1,51 @@
-"""Build the Airsheep terrain prototype from local Minecraft and NeoForge files."""
+"""Build Airsheep mod modules using the entry points under mod-builds/."""
 
 import argparse
-import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
-from uuid import uuid4
 
 
-ROOT = Path(__file__).resolve().parent
-SOURCE = ROOT / ".terrain-lab"
-VERSION = (SOURCE / "version.txt").read_text(encoding="utf-8").strip()
-GENERATORS = ("prepare_world.py", "prepare_biomes.py", "prepare_plateau_islands.py")
+BUILD_SCRIPTS = Path(__file__).resolve().parent / "mod-builds"
 
 
-def argfile_path(path):
-    return '"' + Path(path).as_posix() + '"'
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="Other arguments are passed to each selected module. "
+        "Run a module's build.py with --help for its own options.",
+        allow_abbrev=False,
+    )
+    parser.add_argument("--module", action="append", metavar="PATH",
+                        help="Module path relative to mod-builds/; repeat to select multiple modules")
+    parser.add_argument("--list", action="store_true", help="List available modules")
+    args, module_args = parser.parse_known_args()
 
+    scripts = {
+        script.parent.relative_to(BUILD_SCRIPTS).as_posix(): script
+        for script in sorted(BUILD_SCRIPTS.rglob("build.py"))
+        if script.parent != BUILD_SCRIPTS
+    }
+    if not scripts:
+        parser.error(f"No module build entries found under {BUILD_SCRIPTS}")
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--server-jar", type=Path, required=True, help="Vanilla Minecraft 1.21.1 server bundle")
-    parser.add_argument("--client-libraries", type=Path, required=True, help="Libraries directory of an installed NeoForge 1.21.1 client")
-    parser.add_argument("--javac", default="javac", help="Path to the Java 21 compiler")
-    args = parser.parse_args()
-    server = args.server_jar.resolve()
-    libraries = args.client_libraries.resolve()
-    if not server.is_file():
-        parser.error(f"Server bundle not found: {server}")
-    srg = sorted((libraries / "net/minecraft/client").glob("1.21.1-*/client-1.21.1-*-srg.jar"))
-    if len(srg) != 1:
-        parser.error("Expected one patched Minecraft 1.21.1 client SRG JAR in the client libraries")
+    if args.list:
+        print("\n".join(scripts))
+        return 0
 
-    jars = [srg[0], *sorted(jar for jar in libraries.rglob("*.jar") if jar != srg[0] and "-natives-" not in jar.name)]
-    build = ROOT / "build"
-    output = build / f"island-worldgen-neoforge-1.21.1-{VERSION}.jar"
-    build.mkdir(exist_ok=True)
-    work = build / f"worldgen-{uuid4().hex}"
-    work.mkdir()
-    try:
-        lab = work / ".terrain-lab"
-        lab.mkdir()
-        for name in (*GENERATORS, "package_worldgen_mod.py", "sky-islands-upstream.json", "sky-world-MIT.txt"):
-            shutil.copy2(SOURCE / name, lab / name)
-        shutil.copytree(SOURCE / "resources", lab / "resources")
-        shutil.copyfile(server, lab / "minecraft-server-1.21.1.jar")
-        for name in GENERATORS:
-            subprocess.run([sys.executable, lab / name], check=True)
+    selected = dict.fromkeys(args.module) if args.module else scripts
+    unknown = selected.keys() - scripts.keys()
+    if unknown:
+        parser.error(f"Unknown modules: {', '.join(sorted(unknown))}. See --list.")
 
-        classes = work / "classes"
-        classes.mkdir()
-        java_sources = sorted((SOURCE / "src").rglob("*.java"))
-        classpath = os.pathsep.join(path.as_posix() for path in jars)
-        compiler_args = work / "javac.args"
-        compiler_args.write_text(
-            "\n".join(["-encoding", "UTF-8", "-proc:none", "--release", "21",
-                       "-classpath", f'"{classpath}"', "-d", argfile_path(classes),
-                       *(argfile_path(path) for path in java_sources)]),
-            encoding="utf-8",
-        )
-        subprocess.run([args.javac, "@" + str(compiler_args)], check=True)
-        pack = lab / "neoforge-server/worldgen-contours-preview/datapacks/island-terrain-test"
-        archive = work / output.name
-        subprocess.run([sys.executable, lab / "package_worldgen_mod.py", "--pack", pack,
-                        "--classes", classes, "--output", archive, "--version", VERSION], check=True)
-        archive.replace(output)
-    finally:
-        if work.resolve().parent == build.resolve():
-            shutil.rmtree(work)
+    for name in selected:
+        print(f"Building {name}", flush=True)
+        result = subprocess.run([sys.executable, str(scripts[name]), *module_args])
+        if result.returncode:
+            print(f"Build failed for {name}", file=sys.stderr)
+            return result.returncode
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
