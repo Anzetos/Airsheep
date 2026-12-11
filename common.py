@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
+from uuid import uuid4
 from zipfile import ZipFile
 
 from build import BUILD, ROOT, discover_modules, jars_in, module_owner
@@ -20,12 +21,20 @@ LIBRARY = "minecraft-launcher-lib==8.0"
 TOOLING = BUILD / "tooling"
 CLIENT = BUILD / ".minecraft-client"
 SERVER = BUILD / ".minecraft-server"
+BRIDGE = BUILD / ".minecraft-bridge"
 JAVA_VERSION = "21.0.13+9"
 JAVA_HOME = BUILD / "java" / f"jdk-{JAVA_VERSION}"
 JAVA_ARCHIVE = f"OpenJDK21U-jdk_x64_windows_hotspot_{JAVA_VERSION.replace('+', '_')}.zip"
 JAVA_URL = f"https://github.com/adoptium/temurin21-binaries/releases/download/jdk-{JAVA_VERSION}/{JAVA_ARCHIVE}"
 JAVA_SHA256 = "a4dbaa05fca4bd89d84584e58c459bd732efebb1722af80ab13c6516832004f9"
 CONTENT_DIRS = {"mods", "resourcepacks", "shaderpacks"}
+BRIDGE_JAR = "mineclient-bridge-neoforge-1.21.1-1.1.8.jar"
+TEST_BRIDGE = {
+    "path": f"mods/{BRIDGE_JAR}",
+    "fileSize": 132059,
+    "hashes": {"sha256": "6f87231a72ce9319b1df6876c1cd519d40854c8a48c869db5526ada9ae8060fa"},
+    "downloads": [f"https://github.com/Campione01/MineClient-Bridge/releases/download/v1.1.8/{BRIDGE_JAR}"],
+}
 WINDOWS_RESERVED = re.compile(r"(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³])(?:\.|$)", re.I)
 
 
@@ -87,7 +96,8 @@ def module_artifacts(index, allow_missing=False):
     modules = discover_modules()
     files = {name: [] for name in modules}
     for jar in jars_in(BUILD):
-        if owner := module_owner(jar, modules):
+        owner = module_owner(jar, modules)
+        if owner in files:
             files[owner].append(jar)
     for name, jars in files.items():
         if not jars:
@@ -111,6 +121,16 @@ def module_artifacts(index, allow_missing=False):
     return artifacts
 
 
+def add_rebuild_argument(parser):
+    parser.add_argument("--rebuild", action="store_true", help="从当前源码重新构建并安装全部自制模组")
+
+
+def playtest_artifacts(index, args):
+    if args.rebuild:
+        run_visible([sys.executable, str(ROOT / "build.py")], cwd=ROOT)
+    return module_artifacts(index, allow_missing=args.prepare and not args.rebuild)
+
+
 def check_mod(path):
     with ZipFile(path) as jar:
         jar.getinfo("META-INF/neoforge.mods.toml")
@@ -119,7 +139,7 @@ def check_mod(path):
 def matches(path, entry):
     if not path.is_file() or path.stat().st_size != entry["fileSize"]:
         return False
-    hashes = {name: hashlib.new(name) for name in ("sha1", "sha512") if name in entry["hashes"]}
+    hashes = {name: hashlib.new(name) for name in ("sha1", "sha256", "sha512") if name in entry["hashes"]}
     with path.open("rb") as stream:
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             for digest in hashes.values():
@@ -152,11 +172,38 @@ def atomic_json(path, data, staging):
     temporary.replace(path)
 
 
+@contextmanager
+def instance_staging(parent):
+    # Files moved out of a Python temporary directory can retain its owner-only Windows ACL.
+    root = parent.resolve()
+    directory = root / f"staging-{uuid4().hex}"
+    directory.mkdir()
+    try:
+        yield directory
+    finally:
+        if directory.resolve() == directory:
+            shutil.rmtree(directory)
+
+
 def instance_path(instance, value):
     path = instance / content_path(value)
     if not path.resolve().is_relative_to(instance.resolve()):
         abort(f"文件路径指向实例外部：{path}")
     return path
+
+
+def install_test_bridge(instance, local):
+    destination = instance_path(instance, TEST_BRIDGE["path"])
+    if matches(destination, TEST_BRIDGE):
+        return
+
+    with instance_staging(local) as directory:
+        staging = directory / BRIDGE_JAR
+        download(TEST_BRIDGE, staging)
+        check_mod(staging)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        staging.replace(destination)
+    print(f"已安装测试组件：{BRIDGE_JAR}", flush=True)
 
 
 def launcher_python():
@@ -230,8 +277,7 @@ def sync_files(instance, local, selected, artifacts, previous):
     active = {path.casefold() for path in paths}
     obsolete = [instance_path(instance, path) for path in sorted(unused) if path.casefold() not in active]
 
-    with tempfile.TemporaryDirectory(dir=local) as directory:
-        staging = Path(directory)
+    with instance_staging(local) as staging:
         replacements = []
         for number, entry in enumerate(selected):
             destination = instance_path(instance, entry["path"])

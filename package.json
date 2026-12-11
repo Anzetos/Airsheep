@@ -69,6 +69,16 @@
       "fileSize": 12986135
     },
     {
+      "path": "mods/aeroshipsaver-1.1.0.jar",
+      "hashes": {
+        "sha1": "cb2179f8f21939f6d4e8ab96a6ce1146c1ff05cc",
+        "sha512": "62f868b58f46c644eb5aea4065645afb150687c836f89ff5426b8522a285cc6dbe72f59c0625a0c31e8d30ea837f827c2cb35cc7b947f08eedbf030d06bd99f4"
+      },
+      "env": {"client": "required", "server": "unsupported"},
+      "downloads": ["https://cdn.modrinth.com/data/o0IrxVT5/versions/rrBVmonh/aeroshipsaver-1.1.0.jar"],
+      "fileSize": 636631
+    },
+    {
       "path": "mods/xaerominimap-neoforge-1.21.1-26.6.0.jar",
       "hashes": {
         "sha512": "d56b93ddb921285624b491d6a85aba23748bec9974867399c881c257eb25a746df92a735473adf3a6875e0928a56ff78245d5238eb9207b0e45c3fec20c896dc",
@@ -117,6 +127,126 @@
       "env": {"client": "required", "server": "required"},
       "downloads": ["https://cdn.modrinth.com/data/fJ183v3D/versions/jwAbL8a9/SSRD-2.1.0-1.21.1.jar"],
       "fileSize": 101140
+    },
+    {
+      "path": "mods/create_the_air_wars-5.00.jar",
+      "hashes": {
+        "sha1": "d725b4b8cb2ef1de64ff7f593a8c0de06de6c1b9",
+        "sha512": "be45b4cfa6db193799f42620a7c13d63bfb4ff8bf583fd04617f883233a4e58225c092fb4453e72856205b3adaafebf52e952c5bf232ea8188e86acd142fc96c"
+      },
+      "env": {"client": "required", "server": "required"},
+      "downloads": ["https://cdn.modrinth.com/data/GMrNnOis/versions/moqz93W3/create_the_air_wars-5.00.jar"],
+      "fileSize": 21313903
+    },
+    {
+      "path": "mods/create_flight_control-neoforge-0.8.5.jar",
+      "hashes": {
+        "sha1": "cbb58287fe7f9443ced6309dc0f4f4d42a3b14da",
+        "sha512": "a05198650a2299494ac32f9ddc6ecb97ceae41802b90c8647167aee9c0a796c1387eef5e1dbaedc4d7b4d3a254742ef45866514531c6c8805f7f872613b8073a"
+      },
+      "env": {"client": "required", "server": "required"},
+      "downloads": ["https://cdn.modrinth.com/data/IGVrnkhH/versions/7EiOHIDJ/create_flight_control-neoforge-0.8.5.jar"],
+      "fileSize": 6099288
+    },
+    {
+      "path": "mods/geckolib-neoforge-1.21.1-4.9.6.jar",
+      "hashes": {
+        "sha1": "56a92ca535021e7ebcc55c51617500d708416ca0",
+        "sha512": "71c0a40068fcaeae30d22aae098de107a50d3584aac38f38e0479bd299e7bc1529c8bbdcf1176a7b92ed95fb841e636f07afeb41ab205a5e9ee857231409cf33"
+      },
+      "env": {"client": "required", "server": "required"},
+      "downloads": ["https://cdn.modrinth.com/data/8BmcQJ2H/versions/k7D9pAsm/geckolib-neoforge-1.21.1-4.9.6.jar"],
+      "fileSize": 639024
+    },
+    {
+      "path": "mods/space_war_aeronautics-0.1.4.jar",
+      "hashes": {
+        "sha1": "d4ca797dce500d1cf41253f66a6c7824eca889e6",
+        "sha512": "282e643cbd189521a5d226f9d9d05ab9932bedb5281b95837d61a0940a62769cbebf1897e9379c43d20e5279dd956c2ba6eb626e6c094ef8b2f8bbc712d42dd6"
+      },
+      "env": {"client": "required", "server": "required"},
+      "downloads": ["https://cdn.modrinth.com/data/fzGgb6N0/versions/NTXVdUI1/space_war_aeronautics-0.1.4.jar"],
+      "fileSize": 518726
+    },
+    {
+      "path": "mods/createpropulsion-2.1.jar",
+      "hashes": {
+        "sha1": "102e89bb34be37f7e856d8f27903bcb67d08dc8e",
+        "sha512": "a5f71c53f3e030084f9e6362ce325524bc5c78e7e8fe8a66783fb4ead9a641f7f14d5b9ef88b70e2ba12b4974e48e0f0cbcfa09df04b717d7162184531e4ed2c"
+      },
+      "env": {"client": "required", "server": "required"},
+      "downloads": ["https://cdn.modrinth.com/data/ApkoHNO9/versions/wejNGLcX/createpropulsion-2.1.jar"],
+      "fileSize": 2185379
+    },
+    {
+      "path": "mods/touhoulittlemaid-1.5.4-neoforge+mc1.21.1.jar",
+      "hashes": {
+        "sha1": "650626608bde616f0dd6785fee057bc07362b28f",
+        "sha512": "6baceb029bf8631977627b98bd9ee979414e8a8434d40a1d2b7990754a13dd07b308d2f2106524d76d07f7c9d2dd4864fea4af20db88bdd0d747c2715ae29f7d"
+      },
+      "env": {"client": "required", "server": "required"},
+      "downloads": ["https://cdn.modrinth.com/data/R0bDWFAW/versions/OWz8ZVwo/touhoulittlemaid-1.5.4-neoforge%2Bmc1.21.1.jar"],
+      "fileSize": 24433451
+    },
+    {
+      "path": "mods/MaidUseHandCrank_1.6.2-neoforge_21.1.219-1.21.1.jar",
+      "hashes": {
+        "sha1": "b6105222645e2946bb93186d133e8e03baa61e88",
+        "sha512": "fe494ede9d041351f24ffb74ea30365ad0a7d5d3e93eaa855c7cdd90b0d079e530ae705f406e6b2cfc35d1d9f1e9c41c86036a0857318009b9e20ed229be172e"
+      },
+      "env": {"client": "required", "server": "required"},
+      "downloads": ["https://cdn.modrinth.com/data/kVNtrRcL/versions/Qu15bii2/MaidUseHandCrank_1.6.2-neoforge_21.1.219-1.21.1.jar"],
+      "fileSize": 157169
+    },
+    {
+      "path": "mods/create-dyn-light-2.3.1-sodium-sable.jar",
+      "hashes": {
+        "sha1": "d8db69c0b72b750feaa2c4ed41de906bdebd1e5f",
+        "sha512": "3df01541b913b596d175f8504412ad64d0252d8551a8f68f5481e921365ce5e5e5285a1c21e21adaa014c8b63ab085ae5ae6eb2cb04f76c0d7dbc34d8f58a668"
+      },
+      "env": {"client": "required", "server": "unsupported"},
+      "downloads": ["https://cdn.modrinth.com/data/eIsyUZG3/versions/sKw2ERw2/create-dyn-light-2.3.1-sodium-sable.jar"],
+      "fileSize": 151383
+    },
+    {
+      "path": "mods/sodiumdynamiclights-neoforge-1.0.10-1.21.1.jar",
+      "hashes": {
+        "sha1": "02e9bc7ba28147cdf2d608ecf4f2c1eab34b4652",
+        "sha512": "ec19a81cf2dfde255990a457d8f6d7375df53cb94190dce71c4bfe5d5263f4862027ce4aa0af20cb11d56c7c031d5e149b3bdf95bec6343e5bd4552450b14c0a"
+      },
+      "env": {"client": "required", "server": "unsupported"},
+      "downloads": ["https://cdn.modrinth.com/data/PxQSWIcD/versions/XI0WLXdn/sodiumdynamiclights-neoforge-1.0.10-1.21.1.jar"],
+      "fileSize": 299353
+    },
+    {
+      "path": "mods/aero_cam_sync-1.4.0.jar",
+      "hashes": {
+        "sha1": "d2abb5fee04cfc0b71aace1cba9fd426e49babf4",
+        "sha512": "0af37dcf2d90c262858d07861243c0800a2aa72254a18eacf093de9a07cdaa5a51f9cfd9ca5f32a7efccf9a0936cfcda0ee9fbbb252b00377db21a3af6dffb4b"
+      },
+      "env": {"client": "required", "server": "optional"},
+      "downloads": ["https://cdn.modrinth.com/data/ZGxtWu73/versions/UbgVQ0qd/aero_cam_sync-1.4.0.jar"],
+      "fileSize": 912604
+    },
+    {
+      "path": "mods/jei-1.21.1-neoforge-19.76.1.484.jar",
+      "hashes": {
+        "sha1": "fddcd847175d82282d6f406c9efa3ff1a95b71de",
+        "sha512": "ba1534370217b888f4cec4381139029745ff99339fe8b0a787c10d9aa1544d178fa621766a26b01a4ea6503a249e1a3ae20275de5787aa107dff4ac007d9a9e8"
+      },
+      "env": {"client": "required", "server": "optional"},
+      "downloads": ["https://cdn.modrinth.com/data/u6dRKJwZ/versions/Eynzc0hl/jei-1.21.1-neoforge-19.76.1.484.jar"],
+      "fileSize": 7104181
+    },
+    {
+      "path": "mods/mezz_config-1.21.1-neoforge-0.7.3-standalone.jar",
+      "hashes": {
+        "sha1": "8ea0f578e4554ac5283ad33accfe0eb145a4e910",
+        "sha512": "e4d5d7a0ceb69b83afb55a461ef3178f4cbd2c7c067170a27815c185c20bf0b6c11af28a7f26a58d8d80b4a6ce394118a077d10305fb8bcbdfbd43617ed853e7"
+      },
+      "env": {"client": "required", "server": "optional"},
+      "downloads": ["https://cdn.modrinth.com/data/7tEfOcA7/versions/20M07wi0/mezz_config-1.21.1-neoforge-0.7.3-standalone.jar"],
+      "fileSize": 347845
     },
     {
       "path": "shaderpacks/ComplementaryReimagined_r5.6.1.zip",

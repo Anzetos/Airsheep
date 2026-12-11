@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 from common import (
-    SERVER as INSTANCE, abort, exclusive_lock, load_index, module_artifacts, read_json,
+    SERVER as INSTANCE, abort, add_rebuild_argument, exclusive_lock, load_index, playtest_artifacts, read_json,
     run_visible, shared_java, sync_files,
 )
 
@@ -88,7 +88,7 @@ def play(index, args):
 
     state = LOCAL / "managed-files.json"
     previous = read_json(state) if state.is_file() else {}
-    artifacts = module_artifacts(index, allow_missing=args.prepare)
+    artifacts = playtest_artifacts(index, args)
     mods = [entry for entry in index["files"] if entry["path"].startswith("mods/")
             and entry.get("env", {}).get("server", "required") in {"required", "optional"}]
     sync_files(INSTANCE, LOCAL, mods, artifacts, previous)
@@ -107,6 +107,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepare", action="store_true", help="部署并同步服务端文件后退出")
     parser.add_argument("--repair", action="store_true", help="重新运行 NeoForge 服务端安装器")
+    add_rebuild_argument(parser)
     args = parser.parse_args()
     if os.name != "nt":
         abort("测试服务器的部署和启动目前支持 Windows")

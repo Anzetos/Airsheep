@@ -1,4 +1,4 @@
-"""Deploy and launch the isolated Airsheep Minecraft playtest on Windows."""
+"""Deploy and launch the Airsheep Minecraft client on Windows."""
 
 import argparse
 import hashlib
@@ -7,14 +7,14 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 from unittest.mock import patch
 from uuid import UUID
 
 from common import (
-    CLIENT as INSTANCE, ROOT, TOOLING, abort, atomic_json, exclusive_lock, install_status, launcher_python,
-    load_index, module_artifacts, read_json, run_visible, shared_java, sync_files,
+    CLIENT as INSTANCE, TOOLING, abort, add_rebuild_argument, atomic_json, exclusive_lock, install_status,
+    install_test_bridge, instance_staging, launcher_python, load_index, playtest_artifacts, read_json, shared_java,
+    sync_files,
 )
 
 
@@ -62,8 +62,8 @@ def synchronize(index, optional, artifacts, previous):
     config = initial_shader_config(selected)
     if config and not settings.exists():
         settings.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=LOCAL) as directory:
-            temporary = Path(directory) / "iris.properties"
+        with instance_staging(LOCAL) as directory:
+            temporary = directory / "iris.properties"
             temporary.write_text(config, encoding="utf-8")
             temporary.replace(settings)
 
@@ -75,8 +75,7 @@ def install_client(launcher, loader, minecraft, neoforge, java, profile, loader_
     if any(path.resolve() != versions / path.name for path in (profile.parent, loader_dir)):
         abort(f"客户端版本目录指向其他位置：{versions}")
 
-    with tempfile.TemporaryDirectory(dir=LOCAL) as directory:
-        staging = Path(directory)
+    with instance_staging(LOCAL) as staging:
         backup = staging / "previous-profile.json"
         if profile.is_file():
             profile.replace(backup)
@@ -104,7 +103,7 @@ def install_client(launcher, loader, minecraft, neoforge, java, profile, loader_
             raise
 
 
-def play(index, args):
+def play(index, args, start):
     import minecraft_launcher_lib as launcher
 
     dependencies = index["dependencies"]
@@ -136,10 +135,9 @@ def play(index, args):
             raise SystemExit(error.returncode) from None
         marker.touch()
 
-    if args.rebuild:
-        run_visible([sys.executable, str(ROOT / "build.py")], cwd=ROOT)
-    artifacts = module_artifacts(index, allow_missing=args.prepare and not args.rebuild)
+    artifacts = playtest_artifacts(index, args)
     synchronize(index, set(args.optional), artifacts, previous)
+    install_test_bridge(INSTANCE, LOCAL)
     if args.prepare:
         print(f"测试实例已就绪：{INSTANCE}", flush=True)
         return 0
@@ -150,17 +148,20 @@ def play(index, args):
                "token": "", "jvmArguments": ["-Xmx4G"], "executablePath": str(java)}
     command = launcher.command.get_minecraft_command(minecraft, INSTANCE, options)
     print(f"启动 Minecraft {minecraft} / NeoForge {neoforge}，离线用户名 {username}", flush=True)
-    return subprocess.run(command, cwd=INSTANCE).returncode
+    return start(command)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def client_parser(description):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--prepare", action="store_true", help="部署及同步，暂不启动游戏")
     parser.add_argument("--repair", action="store_true", help="重新运行 NeoForge 安装器")
-    parser.add_argument("--rebuild", action="store_true", help="从当前源码重新构建并安装全部自制模组")
+    add_rebuild_argument(parser)
     parser.add_argument("--username", help="覆盖本次启动的离线用户名（省略时读取 username.txt）")
     parser.add_argument("--optional", action="append", default=[], metavar="PATH", help="安装清单里的选装文件，可重复指定")
-    args = parser.parse_args()
+    return parser
+
+
+def run_client(parser, args, entry, start=None):
     if args.username is not None and not USERNAME_PATTERN.fullmatch(args.username):
         parser.error("用户名需要 3–16 个字母、数字或下划线")
 
@@ -172,11 +173,14 @@ def main():
     if Path(sys.prefix).resolve() != TOOLING.resolve():
         # The child holds the instance lock through deployment and gameplay.
         python = launcher_python()
-        return subprocess.run([str(python), str(Path(__file__).resolve()), *sys.argv[1:]]).returncode
+        return subprocess.run([str(python), str(entry.resolve()), *sys.argv[1:]]).returncode
 
     with exclusive_lock(LOCAL / "instance.lock"):
-        return play(index, args)
+        if start is None:
+            start = lambda command: subprocess.run(command, cwd=INSTANCE).returncode
+        return play(index, args, start)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    parser = client_parser(__doc__)
+    sys.exit(run_client(parser, parser.parse_args(), Path(__file__)))

@@ -4,7 +4,7 @@ Airsheep 是一个 Minecraft 空岛飞船整合包原型。玩家驾驶蒸汽飞
 
 ## 开发
 
-- [本地构建](docs/本地构建.md) · [模组与光影清单](docs/模组与光影清单.md) · [文件组织规范](docs/文件组织规范.md)
+- [本地构建](docs/本地构建.md) · [模组与光影清单](docs/模组与光影清单.md) · [文件组织规范](docs/文件组织规范.md) · [单机、联机与 AI 测试](docs/测试框架.md)
 - [世界生成](docs/世界生成.md) · [游戏内航图](docs/游戏内航图.md)
 - [整合包策划案](docs/空岛飞船整合包策划案.md)
 - [模组源码](mods/island-worldgen/src/) · [地形生成脚本](mods/island-worldgen/terrain-tools/) · [本地化资源](mods/island-worldgen/resources/)
